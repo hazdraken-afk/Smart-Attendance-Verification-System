@@ -1,4 +1,4 @@
-﻿<!DOCTYPE html><html lang="en" data-bs-theme="dark"><head>
+<!DOCTYPE html><html lang="en" data-bs-theme="dark"><head>
     <link rel="manifest" href="/manifest.json">
     <meta name="theme-color" content="#0f1117">
     <link rel="apple-touch-icon" href="/assets/kv-logo.png">
@@ -156,7 +156,7 @@ requireRole('lecturer', async (user) => {
       </div>
       <div class="card-body p-0" style="max-height:300px;overflow-y:auto">
         <table class="table table-hover mb-0 table-sm">
-          <thead><tr><th>#</th><th>No. Matriks</th><th>Name</th><th>Course</th><th>Semester</th><th class="text-center">Status</th></tr></thead>
+          <thead><tr><th>#</th><th>Student ID</th><th>Name</th><th>Course</th><th>Semester</th><th class="text-center">Status</th></tr></thead>
           <tbody id="checklistBody">
             ${buildChecklistRows()}
           </tbody>
@@ -301,27 +301,32 @@ requireRole('lecturer', async (user) => {
     btn.disabled = true;
     btn.innerHTML = '<span class="spinner-border spinner-border-sm me-2"></span>Saving...';
 
-    const result = await markAttendance({
-      studentId,
-      scheduleId,
-      attendanceDate: todayStr(),
-      timeIn: timeStr(),
-      status,
-      remarks: remarks || null
-    });
+    try {
+      const result = await markAttendance({
+        studentId,
+        scheduleId,
+        attendanceDate: todayStr(),
+        timeIn: timeStr(),
+        status,
+        remarks: remarks || null
+      });
 
-    if (result.success || result.duplicate) {
-      if (result.success) {
-        markedSet.add(studentId);
-        const photo = studentPhotoMap[studentNo.toUpperCase()];
-        const avatarHTML = photo ? `<img src="${h(photo)}" class="rounded-circle shadow-sm" width="36" height="36" style="object-fit:cover">` : `<div class="rounded-circle bg-secondary text-white d-inline-flex align-items-center justify-content-center shadow-sm" style="width:36px;height:36px;font-size:0.9rem;flex-shrink:0">${studentName.charAt(0).toUpperCase()}</div>`;
-        addAttendanceCard(avatarHTML, studentName, timeStr(), status);
-        updateChecklistStatus(studentId);
+      if (result.success || result.duplicate) {
+        if (result.success) {
+          markedSet.add(studentId);
+          const photo = studentPhotoMap[studentNo.toUpperCase()];
+          const avatarHTML = photo ? `<img src="${h(photo)}" class="rounded-circle shadow-sm" width="36" height="36" style="object-fit:cover">` : `<div class="rounded-circle bg-secondary text-white d-inline-flex align-items-center justify-content-center shadow-sm" style="width:36px;height:36px;font-size:0.9rem;flex-shrink:0">${studentName.charAt(0).toUpperCase()}</div>`;
+          addAttendanceCard(avatarHTML, studentName, timeStr(), status);
+          updateChecklistStatus(studentId);
+        }
+        setStatus('success', '✓ ' + studentName + ' marked manually');
+        showToast('✓ ' + studentName + ' manually updated!');
+      } else {
+        showToast('Error: ' + result.message);
       }
-      setStatus('success', '✓ ' + studentName + ' marked manually');
-      showToast('✓ ' + studentName + ' manually updated!');
-    } else {
-      showToast('Error: ' + result.message);
+    } catch (err) {
+      console.error(err);
+      alert('Failed to save attendance: ' + err.message);
     }
     
     btn.disabled = false;
@@ -356,26 +361,33 @@ requireRole('lecturer', async (user) => {
     btn.disabled = true;
     btn.innerHTML = '<span class="spinner-border spinner-border-sm me-2"></span>Saving...';
 
-    const result = await markAttendance({
-      studentId: match.studentId,
-      scheduleId: scheduleId,
-      attendanceDate: todayStr(),
-      timeIn: timeStr(),
-      status: status,
-      remarks: remarks || null
-    });
+    try {
+      const result = await markAttendance({
+        studentId: match.studentId,
+        studentName: match.fullName,
+        studentNo: match.studentNo,
+        scheduleId: scheduleId,
+        attendanceDate: todayStr(),
+        timeIn: timeStr(),
+        status: status,
+        remarks: remarks || null
+      });
 
-    if (result.success || result.duplicate) {
-      if (result.success) {
-        markedSet.add(match.studentId);
-        const photo = studentPhotoMap[(match.studentNo||'').toUpperCase()];
-        const avatarHTML = photo ? `<img src="${h(photo)}" class="rounded-circle shadow-sm" width="36" height="36" style="object-fit:cover">` : `<div class="rounded-circle bg-secondary text-white d-inline-flex align-items-center justify-content-center shadow-sm" style="width:36px;height:36px;font-size:0.9rem;flex-shrink:0">${match.fullName.charAt(0).toUpperCase()}</div>`;
+      if (result.success || result.duplicate) {
+        if (result.success) {
+          markedSet.add(match.studentId);
+          const photo = studentPhotoMap[(match.studentNo||'').toUpperCase()];
+          const avatarHTML = photo ? `<img src="${h(photo)}" class="rounded-circle shadow-sm" width="36" height="36" style="object-fit:cover">` : `<div class="rounded-circle bg-secondary text-white d-inline-flex align-items-center justify-content-center shadow-sm" style="width:36px;height:36px;font-size:0.9rem;flex-shrink:0">${match.fullName.charAt(0).toUpperCase()}</div>`;
 
-        addAttendanceCard(avatarHTML, match.fullName, timeStr(), status);
-        updateChecklistStatus(match.studentId);
+          addAttendanceCard(avatarHTML, match.fullName, timeStr(), status);
+          updateChecklistStatus(match.studentId);
+        }
+        setStatus('success', '✓ ' + match.fullName + ' — ' + (status === 'present' ? 'Present' : 'Late'));
+        showToast('✓ ' + match.fullName + ' successfully attended!');
       }
-      setStatus('success', '✓ ' + match.fullName + ' — ' + (status === 'present' ? 'Present' : 'Late'));
-      showToast('✓ ' + match.fullName + ' successfully attended!');
+    } catch (err) {
+      console.error(err);
+      alert('Failed to save attendance: ' + err.message);
     }
     
     btn.disabled = false;

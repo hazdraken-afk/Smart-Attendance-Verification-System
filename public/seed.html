@@ -56,15 +56,19 @@ document.getElementById('seedBtn').addEventListener('click', async () => {
     say('\n--- Creating Supabase Auth accounts ---');
 
     const adminUid = await createOrLogin('admin@kv.edu.my', 'Adminkvkrha002', 'Admin KV');
-    await supabase.from('users').upsert({ auth_id: adminUid, name: 'Admin KV', email: 'admin@kv.edu.my', role: 'admin' }, { onConflict: 'auth_id' });
+    await supabase.from('users').upsert({ auth_id: adminUid, name: 'Admin KV', email: 'admin@kv.edu.my', role: 'admin', plain_password: 'Adminkvkrha002' }, { onConflict: 'auth_id' });
     say('  → users/admin written');
 
     // Sign out first, then create lecturer
     await supabase.auth.signOut();
 
     const lecturerUid = await createOrLogin('hafizah@kv.edu.my', 'lecturer123', 'Pn. Hafizah');
-    await supabase.from('users').upsert({ auth_id: lecturerUid, name: 'Pn. Hafizah', email: 'hafizah@kv.edu.my', role: 'lecturer' }, { onConflict: 'auth_id' });
+    await supabase.from('users').upsert({ auth_id: lecturerUid, name: 'Pn. Hafizah', email: 'hafizah@kv.edu.my', role: 'lecturer', plain_password: 'lecturer123' }, { onConflict: 'auth_id' });
     say('  → users/lecturer written');
+
+    // Sign back in as admin before inserting classes, subjects, and students
+    say('\n--- Re-logging in as admin to bypass RLS ---');
+    await supabase.auth.signInWithPassword({ email: 'admin@kv.edu.my', password: 'Adminkvkrha002' });
 
     // 2. Classes
     say('\n--- Creating courses ---');
@@ -124,6 +128,7 @@ document.getElementById('seedBtn').addEventListener('click', async () => {
         role: 'student',
         student_no: s.studentNo,
         student_doc_id: s.docId,
+        plain_password: 'student123'
       }, { onConflict: 'auth_id' });
       say('  → ' + s.studentNo + ' → ' + email);
       await supabase.auth.signOut();
@@ -180,12 +185,21 @@ document.getElementById('clearBtn').addEventListener('click', async () => {
   if (!confirm('WARNING: This will delete ALL database data. Continue?')) return;
   document.getElementById('clearBtn').disabled = true;
   say('\n🗑️ Deleting all data...');
-  const tables = ['audit_log', 'attendance', 'enrollments', 'schedules', 'lecturer_classes', 'face_descriptors', 'students', 'subjects', 'classes', 'medical_leaves', 'users'];
-  for (const table of tables) {
-    const { data, error } = await supabase.from(table).delete().neq('id', '00000000-0000-0000-0000-000000000000');
-    say('  ✅ Deleted ' + table);
+  try {
+    // Must sign in as admin first to bypass RLS for deleting
+    await supabase.auth.signInWithPassword({ email: 'admin@kv.edu.my', password: 'Adminkvkrha002' });
+    
+    const tables = ['audit_log', 'attendance', 'enrollments', 'schedules', 'lecturer_classes', 'face_descriptors', 'students', 'subjects', 'classes', 'medical_leaves', 'users'];
+    for (const table of tables) {
+      const pk = table === 'face_descriptors' ? 'student_id' : 'id';
+      const { data, error } = await supabase.from(table).delete().neq(pk, '00000000-0000-0000-0000-000000000000');
+      if (error) throw error;
+      say('  ✅ Deleted ' + table);
+    }
+    say('\n✅ All data deleted.');
+  } catch(e) {
+    say('\n❌ ERROR: ' + e.message);
   }
-  say('\n✅ All data deleted.');
   document.getElementById('clearBtn').disabled = false;
 });
 </script>

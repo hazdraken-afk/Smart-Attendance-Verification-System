@@ -93,8 +93,8 @@ requireRole('admin', async (user) => {
         <h6 class="text-info mb-3"><i class="bi bi-info-circle me-2"></i>CSV Format Guide (Students)</h6>
         <p class="small text-muted mb-2">Your CSV file must have the following column headers (in order):</p>
         <div class="table-responsive">
-          <table class="table table-sm table-bordered small">
-            <thead><tr><th>no. matrik</th><th>fullname</th><th>ic</th><th>course</th><th>semester</th><th>phone</th></tr></thead>
+          <table class="table table-sm table-bordered mb-0">
+            <thead><tr><th>student id</th><th>fullname</th><th>ic</th><th>course</th><th>semester</th><th>phone</th></tr></thead>
             <tbody>
               <tr><td>KV10001</td><td>Ahmad bin Ali</td><td>010203011234</td><td>DKA</td><td>DVM 1</td><td>0123456789</td></tr>
               <tr><td>KV10002</td><td>Siti binti Abu</td><td>010203015678</td><td>DKA</td><td>DVM 1</td><td>0129876543</td></tr>
@@ -159,7 +159,7 @@ requireRole('admin', async (user) => {
     
     let reqHeaders = [];
     if (currentType === 'student') {
-      reqHeaders = ['no. matrik', 'fullname', 'ic', 'course', 'semester', 'phone'];
+      reqHeaders = ['student id', 'fullname', 'ic', 'course', 'semester', 'phone'];
     } else {
       reqHeaders = ['fullname', 'email', 'phone'];
     }
@@ -198,11 +198,11 @@ requireRole('admin', async (user) => {
     const tbody = document.getElementById('previewBody');
     
     if (currentType === 'student') {
-      thead.innerHTML = '<tr><th>#</th><th>No. Matriks</th><th>Full Name</th><th>IC</th><th>Course</th><th>Semester</th><th>Phone</th><th>Status</th></tr>';
+      thead.innerHTML = '<tr><th>#</th><th>Student ID</th><th>Full Name</th><th>IC</th><th>Course</th><th>Semester</th><th>Phone</th><th>Status</th></tr>';
       tbody.innerHTML = parsedRows.map((r, i) => `
         <tr id="row_${i}">
           <td>${i + 1}</td>
-          <td><code>${h(r['no. matrik'])}</code></td>
+          <td><code>${h(r['student id'])}</code></td>
           <td>${h(r.fullname)}</td>
           <td>${h(r.ic)}</td>
           <td>${r._classId ? '<span class="text-success">' + h(r.course) + '</span>' : '<span class="text-danger">' + h(r.course) + ' ✗</span>'}</td>
@@ -251,12 +251,12 @@ requireRole('admin', async (user) => {
 
         if (currentType === 'student') {
           // 1. Create Supabase Auth account
-          const email = r['no. matrik'].toLowerCase() + '@student.kv.edu.my';
+          const email = r['student id'].toLowerCase() + '@student.kv.edu.my';
           const authUser = await createSecondaryUser(email, 'kvk12345', r.fullname);
 
           // 2. Create student document in database
           const studentDoc = await addStudent({
-            studentNo: r['no. matrik'].toUpperCase(),
+            studentNo: r['student id'].toUpperCase(),
             fullName: r.fullname,
             icNumber: r.ic,
             classId: r._classId,
@@ -270,8 +270,9 @@ requireRole('admin', async (user) => {
             name: r.fullname,
             email: email,
             role: 'student',
-            student_no: r['no. matrik'].toUpperCase(),
+            student_no: r['student id'].toUpperCase(),
             student_doc_id: studentDoc.id,
+            plain_password: 'kvk12345'
           });
         } else {
           // Create Lecturer Auth account
@@ -285,6 +286,7 @@ requireRole('admin', async (user) => {
             email: email,
             role: 'lecturer',
             phone: r.phone,
+            plain_password: 'pensyarahkvk0002'
           });
         }
 

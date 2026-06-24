@@ -1,4 +1,4 @@
-﻿<!DOCTYPE html><html lang="en" data-bs-theme="dark"><head>
+<!DOCTYPE html><html lang="en" data-bs-theme="dark"><head>
     <link rel="manifest" href="/manifest.json">
     <meta name="theme-color" content="#0f1117">
     <link rel="apple-touch-icon" href="/assets/kv-logo.png">
@@ -29,6 +29,7 @@
 </head><body>
 <div id="app"><div style="display:flex;align-items:center;justify-content:center;min-height:100vh"><div class="spinner-border text-info"></div></div></div>
 <script type="module">
+import { supabase } from '/js/supabase-config.js';
 import { requireLogin } from '/js/auth.js';
 import { renderLayout, showFlash, h } from '/js/ui.js';
 import { getUser, updateUser } from '/js/db.js';
@@ -92,7 +93,7 @@ requireLogin(async (currentUser) => {
               <div class="profile-info-label">Role</div>
               <div class="profile-info-value">${roleLabel}</div>
             </div>
-            ${profile.studentNo ? `<div class="col-md-6"><div class="profile-info-label">No. Matriks</div><div class="profile-info-value">${h(profile.studentNo)}</div></div>` : ''}
+            ${profile.student_no ? `<div class="col-md-6"><div class="profile-info-label">Student ID</div><div class="profile-info-value">${h(profile.student_no)}</div></div>` : ''}
             <div class="col-12">
               <div class="profile-info-label">Bio</div>
               <div class="profile-info-value">${h(profile.bio || '-')}</div>
@@ -166,21 +167,21 @@ requireLogin(async (currentUser) => {
       btn.disabled = true;
       btnText.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Saving...';
 
-      // Convert image to base64 (no Firebase Storage needed)
+      // Upload to Supabase Storage
       if (file) {
-        data.photoURL = await new Promise((resolve, reject) => {
+        const blob = await new Promise((resolve, reject) => {
           const reader = new FileReader();
           reader.onload = (ev) => {
             const img = new Image();
             img.onload = () => {
               const canvas = document.createElement('canvas');
-              const MAX = 200;
+              const MAX = 400; // Increased size slightly for better quality
               let w = img.width, ht = img.height;
               if (w > ht) { ht = Math.round(ht * MAX / w); w = MAX; }
               else { w = Math.round(w * MAX / ht); ht = MAX; }
               canvas.width = w; canvas.height = ht;
               canvas.getContext('2d').drawImage(img, 0, 0, w, ht);
-              resolve(canvas.toDataURL('image/jpeg', 0.8));
+              canvas.toBlob(blob => resolve(blob), 'image/jpeg', 0.85);
             };
             img.onerror = reject;
             img.src = ev.target.result;
@@ -188,6 +189,16 @@ requireLogin(async (currentUser) => {
           reader.onerror = reject;
           reader.readAsDataURL(file);
         });
+
+        const fileName = `${uid}_${Date.now()}.jpg`;
+        const { error: uploadErr } = await supabase.storage.from('profiles').upload(fileName, blob, {
+          contentType: 'image/jpeg',
+          upsert: true
+        });
+        if (uploadErr) throw uploadErr;
+
+        const { data: publicUrlData } = supabase.storage.from('profiles').getPublicUrl(fileName);
+        data.photoURL = publicUrlData.publicUrl;
       }
 
       await updateUser(uid, data);

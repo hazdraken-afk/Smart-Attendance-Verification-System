@@ -52,17 +52,21 @@ onAuthReady(async (user) => {
   `);
 
   try {
-    let studentDocId = user.studentDocId;
+    let studentDocId = user.student_doc_id;
     let className = '';
     let classId = null;
     let semester = '';
 
-    if (!studentDocId && user.studentNo) {
-      const sq = await getDocs(query(collection(db, 'students'), where('studentNo', '==', user.studentNo)));
-      if (!sq.empty) {
-        studentDocId = sq.docs[0].id;
-        classId = sq.docs[0].data().classId;
-        semester = sq.docs[0].data().semester || '';
+    if (!studentDocId && user.student_no) {
+      const { data: studentData } = await supabase
+        .from('students')
+        .select('id, class_id, semester')
+        .eq('student_no', user.student_no)
+        .single();
+      if (studentData) {
+        studentDocId = studentData.id;
+        classId = studentData.class_id;
+        semester = studentData.semester || '';
       }
     } else if (studentDocId) {
        const sdata = await getStudent(studentDocId);
@@ -291,7 +295,7 @@ onAuthReady(async (user) => {
           const leaveData = {
             studentId: studentDocId,
             studentName: user.name,
-            studentNo: user.studentNo,
+            studentNo: user.student_no,
             classId: classId,
             className: className,
             semester: semester,

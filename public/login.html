@@ -6,7 +6,7 @@
     <link rel="apple-touch-icon" href="/assets/kv-logo.png" />
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
-    <title>Login | KV Face Attendance</title>
+    <title>Login | Smart Attendance Verification System</title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
@@ -23,16 +23,16 @@
     />
     <style>
       :root {
-        --bg: #0f1117;
-        --sky: #60a5fa;
-        --sky2: #3b82f6;
-        --lavender: #a78bfa;
-        --peach: #fb923c;
-        --gold: #fbbf24;
-        --green: #34d399;
-        --text: #e8ecf4;
-        --muted: rgba(200, 210, 230, 0.55);
-        --border: rgba(255, 255, 255, 0.06);
+        --bg: #f4f7fb;
+        --sky: #0ea5e9;
+        --sky2: #2563eb;
+        --lavender: #8b5cf6;
+        --peach: #f97316;
+        --gold: #f59e0b;
+        --green: #10b981;
+        --text: #1e293b;
+        --muted: #64748b;
+        --border: rgba(0, 0, 0, 0.08);
         --font-h: "Syne", sans-serif;
         --font-m: "IBM Plex Mono", monospace;
         --font-b: "DM Sans", sans-serif;
@@ -59,14 +59,14 @@
         pointer-events: none;
         background:
           radial-gradient(
-            ellipse 60% 55% at 15% 15%,
-            rgba(96, 165, 250, 0.07),
-            transparent 55%
+            circle at 0% 0%,
+            rgba(14, 165, 233, 0.05) 0%,
+            transparent 40%
           ),
           radial-gradient(
-            ellipse 50% 60% at 85% 85%,
-            rgba(167, 139, 250, 0.06),
-            transparent 55%
+            circle at 100% 100%,
+            rgba(139, 92, 246, 0.03) 0%,
+            transparent 40%
           );
       }
       body::after {
@@ -76,12 +76,12 @@
         z-index: 0;
         pointer-events: none;
         background-image:
-          linear-gradient(rgba(96, 165, 250, 0.02) 1px, transparent 1px),
-          linear-gradient(90deg, rgba(96, 165, 250, 0.02) 1px, transparent 1px);
+          linear-gradient(rgba(14, 165, 233, 0.05) 1px, transparent 1px),
+          linear-gradient(90deg, rgba(14, 165, 233, 0.05) 1px, transparent 1px);
         background-size: 50px 50px;
         mask-image: radial-gradient(
           ellipse 80% 80% at 50% 50%,
-          rgba(0, 0, 0, 0.5),
+          rgba(0, 0, 0, 0.8),
           transparent 80%
         );
       }
@@ -90,22 +90,22 @@
         top: -2px;
         left: 0;
         right: 0;
-        height: 2px;
+        height: 3px;
         z-index: 1;
         pointer-events: none;
         background: linear-gradient(
           90deg,
           transparent,
           var(--sky),
-          var(--lavender),
+          var(--sky2),
           transparent
         );
         animation: scan 5s linear infinite;
-        opacity: 0.3;
+        opacity: 0.6;
       }
       @keyframes scan {
         from {
-          top: -2px;
+          top: -3px;
         }
         to {
           top: 100vh;
@@ -125,7 +125,8 @@
         padding: 0.9rem 2rem;
         border-bottom: 1px solid var(--border);
         backdrop-filter: blur(10px);
-        background: rgba(15, 17, 23, 0.85);
+        background: rgba(255, 255, 255, 0.85);
+        box-shadow: 0 2px 10px rgba(0, 0, 0, 0.02);
       }
       .nav-logo {
         display: flex;
@@ -137,12 +138,13 @@
       .nav-logo-icon {
         width: 60px;
         height: 60px;
-        border-radius: 12px;
+        border-radius: 16px;
         overflow: hidden;
         background: #ffffff;
         display: grid;
         place-items: center;
-        border: 2px solid var(--border);
+        border: 1px solid var(--border);
+        box-shadow: 0 4px 10px rgba(14, 165, 233, 0.15);
       }
       .nav-logo-icon img {
         width: 100%;
@@ -196,13 +198,13 @@
         line-height: 1.1;
         margin-bottom: 0.75rem;
         margin-top: 0;
+        color: var(--text);
       }
       .login-info h1 .grad {
         background: linear-gradient(
           135deg,
-          var(--sky),
-          var(--lavender),
-          var(--peach)
+          var(--sky2),
+          var(--sky)
         );
         -webkit-background-clip: text;
         -webkit-text-fill-color: transparent;
@@ -210,9 +212,10 @@
       }
       .login-info p {
         color: var(--muted);
-        font-size: 0.9rem;
+        font-size: 0.95rem;
         line-height: 1.7;
         margin-bottom: 1.75rem;
+        font-weight: 500;
       }
       .demo-creds {
         display: flex;
@@ -221,34 +224,36 @@
       }
       .demo-card {
         padding: 0.7rem 0.9rem;
-        border-radius: 9px;
-        background: rgba(22, 25, 38, 0.8);
+        border-radius: 12px;
+        background: #ffffff;
         border: 1px solid var(--border);
+        box-shadow: 0 4px 12px rgba(14, 165, 233, 0.08);
         font-family: var(--font-m);
         font-size: 0.72rem;
       }
       .demo-card .role-tag {
         display: inline-block;
         padding: 0.15rem 0.5rem;
-        border-radius: 4px;
-        font-size: 0.6rem;
-        font-weight: 600;
-        letter-spacing: 0.1em;
+        border-radius: 6px;
+        font-size: 0.65rem;
+        font-weight: 700;
+        letter-spacing: 0.05em;
         text-transform: uppercase;
         margin-bottom: 0.25rem;
       }
       .role-tag.admin {
-        background: rgba(96, 165, 250, 0.12);
-        color: var(--sky);
-        border: 1px solid rgba(96, 165, 250, 0.2);
+        background: rgba(14, 165, 233, 0.1);
+        color: var(--sky2);
+        border: 1px solid rgba(14, 165, 233, 0.2);
       }
       .role-tag.lect {
-        background: rgba(52, 211, 153, 0.12);
+        background: rgba(16, 185, 129, 0.1);
         color: var(--green);
-        border: 1px solid rgba(52, 211, 153, 0.2);
+        border: 1px solid rgba(16, 185, 129, 0.2);
       }
       .demo-card .em {
         color: var(--text);
+        font-weight: 600;
       }
       .demo-card .pw {
         color: var(--muted);
@@ -256,30 +261,38 @@
       .login-tab {
         flex: 1;
         padding: 0.65rem 0;
-        background: transparent;
+        background: #ffffff;
         border: 1px solid var(--border);
         color: var(--muted);
-        border-radius: 8px;
-        font-family: var(--font-m);
-        font-size: 0.75rem;
-        font-weight: 600;
+        border-radius: 10px;
+        font-family: var(--font-h);
+        font-size: 0.85rem;
+        font-weight: 700;
         cursor: pointer;
         transition: all 0.2s;
         text-align: center;
+        box-shadow: 0 2px 5px rgba(0,0,0,0.02);
       }
       .login-tab.active {
-        background: rgba(96, 165, 250, 0.1);
+        background: rgba(14, 165, 233, 0.1);
         border-color: var(--sky);
-        color: var(--sky);
+        color: var(--sky2);
+        box-shadow: 0 4px 10px rgba(14, 165, 233, 0.1);
       }
       .login-box {
-        background: rgba(22, 25, 38, 0.85);
+        background: rgba(255, 255, 255, 0.9);
         border: 1px solid var(--border);
-        border-radius: 18px;
+        border-radius: 20px;
         padding: 2.25rem;
         backdrop-filter: blur(20px);
         -webkit-backdrop-filter: blur(20px);
-        box-shadow: 0 20px 60px rgba(0, 0, 0, 0.4);
+        box-shadow: 0 20px 50px rgba(14, 165, 233, 0.15), 0 0 0 1px rgba(255,255,255,0.5) inset;
+        transform: translateZ(20px);
+        transition: transform 0.3s ease, box-shadow 0.3s ease;
+      }
+      .login-box:hover {
+        transform: translateZ(30px) translateY(-2px);
+        box-shadow: 0 25px 60px rgba(14, 165, 233, 0.2), 0 0 0 1px rgba(255,255,255,0.8) inset;
       }
       .box-header {
         display: flex;
@@ -291,18 +304,19 @@
         width: 44px;
         height: 44px;
         border-radius: 12px;
-        background: #ffffff;
+        background: linear-gradient(135deg, var(--sky2), var(--sky));
         display: grid;
         place-items: center;
         font-size: 1.2rem;
-        color: #0f1117;
-        border: 2px solid var(--border);
+        color: #ffffff;
+        border: none;
         flex-shrink: 0;
+        box-shadow: 0 4px 10px rgba(14, 165, 233, 0.3);
       }
       .box-title {
         font-family: var(--font-h);
         font-weight: 800;
-        font-size: 1.15rem;
+        font-size: 1.2rem;
         color: var(--text);
         margin: 0;
         line-height: 1.1;
@@ -312,49 +326,53 @@
         color: var(--muted);
         margin: 0;
         margin-top: 2px;
+        font-weight: 600;
       }
       .field {
         margin-bottom: 1.1rem;
       }
       .field label {
         display: block;
-        font-family: var(--font-m);
-        font-size: 0.7rem;
-        font-weight: 600;
-        letter-spacing: 0.1em;
+        font-family: var(--font-h);
+        font-size: 0.75rem;
+        font-weight: 700;
+        letter-spacing: 0.05em;
         color: var(--muted);
         margin-bottom: 0.4rem;
+        text-transform: uppercase;
       }
       .field input {
         width: 100%;
         padding: 0.8rem 0.9rem;
-        border-radius: 9px;
-        background: rgba(255, 255, 255, 0.05);
+        border-radius: 10px;
+        background: #ffffff;
         border: 1px solid var(--border);
         color: var(--text);
-        font-size: 0.9rem;
+        font-size: 0.95rem;
         font-family: var(--font-b);
+        font-weight: 500;
         transition: all 0.2s;
         outline: none;
+        box-shadow: inset 0 2px 4px rgba(0,0,0,0.02);
       }
       .field input::placeholder {
-        color: rgba(200, 210, 230, 0.25);
+        color: rgba(100, 116, 139, 0.5);
       }
       .field input:focus {
         border-color: var(--sky);
-        background: rgba(96, 165, 250, 0.06);
-        box-shadow: 0 0 0 4px rgba(96, 165, 250, 0.12);
+        background: #ffffff;
+        box-shadow: 0 0 0 4px rgba(14, 165, 233, 0.15), inset 0 2px 4px rgba(0,0,0,0.02);
       }
       .error-box {
         display: flex;
         align-items: center;
         gap: 0.5rem;
         padding: 0.65rem 0.85rem;
-        border-radius: 8px;
-        background: rgba(248, 113, 113, 0.08);
-        border: 1px solid rgba(248, 113, 113, 0.2);
-        color: #f87171;
-        font-weight: 600;
+        border-radius: 10px;
+        background: rgba(239, 68, 68, 0.1);
+        border: 1px solid rgba(239, 68, 68, 0.2);
+        color: #ef4444;
+        font-weight: 700;
         font-size: 0.85rem;
         margin-bottom: 1rem;
         display: none;
@@ -362,28 +380,29 @@
       .submit-btn {
         width: 100%;
         padding: 0.9rem;
-        border-radius: 10px;
+        border-radius: 12px;
         font-size: 0.95rem;
-        font-weight: 700;
-        background: #ffffff;
-        color: #0f1117;
+        font-weight: 800;
+        background: linear-gradient(135deg, var(--sky2), var(--sky));
+        color: #ffffff;
         border: none;
         cursor: pointer;
         font-family: var(--font-h);
-        transition: all 0.25s;
-        border: 2px solid var(--border);
+        transition: all 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+        box-shadow: 0 6px 15px rgba(37, 99, 235, 0.3), inset 0 1px 0 rgba(255,255,255,0.2);
         position: relative;
         overflow: hidden;
       }
       .submit-btn:hover {
-        box-shadow: 0 6px 30px rgba(96, 165, 250, 0.5);
+        box-shadow: 0 10px 25px rgba(37, 99, 235, 0.4), inset 0 1px 0 rgba(255,255,255,0.3);
         transform: translateY(-2px);
       }
       .submit-btn:active {
-        transform: translateY(0);
+        transform: translateY(1px);
+        box-shadow: 0 2px 5px rgba(37, 99, 235, 0.3);
       }
       .submit-btn:disabled {
-        opacity: 0.5;
+        opacity: 0.6;
         cursor: not-allowed;
         transform: none;
       }
@@ -394,7 +413,7 @@
         font-family: var(--font-m);
         font-size: 0.72rem;
         color: var(--muted);
-        background: rgba(0, 0, 0, 0.2);
+        background: rgba(255, 255, 255, 0.5);
       }
       .creator {
         font-family: var(--font-h);
@@ -428,7 +447,7 @@
           <div class="nav-logo-icon">
             <img src="/assets/kv-logo.png" alt="KV Logo" />
           </div>
-          <span class="nav-logo-name">KV Kangar Face Attendance</span>
+          <span class="nav-logo-name">Smart Attendance Verification System</span>
         </a>
         <a href="/index.html" class="nav-back"
           ><i class="bi bi-arrow-left me-1"></i> Landing Page</a
@@ -437,7 +456,7 @@
 
       <div class="login-body">
         <div class="login-info">
-          <h1>Login to<br /><span class="grad">Your System</span></h1>
+          <h1 style="font-size: 2rem;">Smart Attendance<br /><span class="grad">Verification System</span></h1>
           <p>
             Advanced facial recognition attendance platform for modern
             educational institutions.
@@ -557,7 +576,7 @@
           idInput.value = "";
         } else if (role === "student") {
           idFieldGroup.style.display = "block";
-          idLabel.textContent = "NO. MATRIKS";
+          idLabel.textContent = "STUDENT ID";
           idInput.placeholder = "e.g: KV12345";
           idInput.type = "text";
           idInput.required = true;

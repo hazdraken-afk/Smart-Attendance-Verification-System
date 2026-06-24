@@ -19,14 +19,14 @@ import { getAttendanceByStudent, getSubjects, getStudent, supabase } from '/js/d
 
 requireRole('student', async (user) => {
   try {
-    let studentDocId = user.studentDocId;
+    let studentDocId = user.student_doc_id;
     
     // In case user object only has studentNo, find doc id
-    if (!studentDocId && user.studentNo) {
+    if (!studentDocId && user.student_no) {
       const { data: studentData } = await supabase
         .from('students')
         .select('id')
-        .eq('student_no', user.studentNo)
+        .eq('student_no', user.student_no)
         .single();
       if (studentData) studentDocId = studentData.id;
     }
@@ -72,15 +72,15 @@ function render(user, records, subjectMap) {
       else if (r.status === 'late') statBadge = '<span class="badge bg-warning bg-opacity-10 text-warning border border-warning border-opacity-25"><i class="bi bi-exclamation-triangle me-1"></i>Late</span>';
       else statBadge = '<span class="badge bg-danger bg-opacity-10 text-danger border border-danger border-opacity-25"><i class="bi bi-x-circle me-1"></i>Absent</span>';
       
-      return \`<tr>
-        <td>\${i+1}</td>
-        <td><div class="fw-bold" style="font-family:var(--font-m)">\${h(r.date)}</div><small class="text-muted">\${h(r.time || '--:--')}</small></td>
-        <td>\${subCode}</td>
-        <td>\${statBadge}</td>
-      </tr>\`;
+      return `<tr>
+        <td>${i+1}</td>
+        <td><div class="fw-bold" style="font-family:var(--font-m)">${h(r.date)}</div><small class="text-muted">${h(r.time || '--:--')}</small></td>
+        <td>${subCode}</td>
+        <td>${statBadge}</td>
+      </tr>`;
   }).join('');
 
-  renderLayout(user, 'Attendance History', \`
+  renderLayout(user, 'Attendance History', `
     <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
       <h4 class="mb-0"><i class="bi bi-calendar-check me-2" style="color:var(--sky)"></i>Attendance History</h4>
       <div class="input-group input-group-sm" style="width:250px;">
@@ -93,25 +93,25 @@ function render(user, records, subjectMap) {
     <div class="row g-3 mb-4">
         <div class="col-6 col-md-3">
             <div class="card dash-card h-100 text-center py-3" style="border: 1px solid rgba(96,165,250,.2)">
-                <div class="fs-2 fw-bold" style="color:var(--sky)">\${attendanceRate}%</div>
+                <div class="fs-2 fw-bold" style="color:var(--sky)">${attendanceRate}%</div>
                 <div class="small text-muted text-uppercase mt-1" style="letter-spacing:1px">Rates</div>
             </div>
         </div>
         <div class="col-6 col-md-3">
             <div class="card dash-card h-100 text-center py-3" style="border: 1px solid rgba(16,185,129,.2)">
-                <div class="fs-2 fw-bold" style="color:var(--green)">\${presentCount}</div>
+                <div class="fs-2 fw-bold" style="color:var(--green)">${presentCount}</div>
                 <div class="small text-muted text-uppercase mt-1" style="letter-spacing:1px">Present</div>
             </div>
         </div>
         <div class="col-6 col-md-3">
             <div class="card dash-card h-100 text-center py-3" style="border: 1px solid rgba(245,158,11,.2)">
-                <div class="fs-2 fw-bold" style="color:var(--gold)">\${lateCount}</div>
+                <div class="fs-2 fw-bold" style="color:var(--gold)">${lateCount}</div>
                 <div class="small text-muted text-uppercase mt-1" style="letter-spacing:1px">Late</div>
             </div>
         </div>
         <div class="col-6 col-md-3">
             <div class="card dash-card h-100 text-center py-3" style="border: 1px solid rgba(239,68,68,.2)">
-                <div class="fs-2 fw-bold" style="color:#ef4444">\${absentCount}</div>
+                <div class="fs-2 fw-bold" style="color:#ef4444">${absentCount}</div>
                 <div class="small text-muted text-uppercase mt-1" style="letter-spacing:1px">Absent</div>
             </div>
         </div>
@@ -131,13 +131,13 @@ function render(user, records, subjectMap) {
                         </tr>
                     </thead>
                     <tbody id="tableBody">
-                        \${rowHtml || '<tr><td colspan="4" class="text-center text-muted py-4">No attendance records found.</td></tr>'}
+                        ${rowHtml || '<tr><td colspan="4" class="text-center text-muted py-4">No attendance records found.</td></tr>'}
                     </tbody>
                 </table>
             </div>
         </div>
     </div>
-  \`);
+  `);
 
   // Search filter
   document.getElementById('searchInput')?.addEventListener('input', function(e) {

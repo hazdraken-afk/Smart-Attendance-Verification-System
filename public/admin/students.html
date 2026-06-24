@@ -74,7 +74,7 @@ function render(user, students, classes, faceStatus, studentUidMap, studentPhoto
             <thead style="background:rgba(255,255,255,.02)">
               <tr>
                 <th class="ps-4">#</th>
-                <th>No. Matriks</th>
+                <th>Student ID</th>
                 <th>Name</th>
                 <th>IC Number</th>
                 <th>Email</th>
@@ -127,7 +127,7 @@ function render(user, students, classes, faceStatus, studentUidMap, studentPhoto
       <div class="modal-header bg-primary"><h5 class="modal-title" id="modalTitle">Add Student</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
       <div class="modal-body">
         <input type="hidden" id="editId">
-        <div class="mb-3"><label class="form-label">No. Matriks</label><input type="text" class="form-control" id="stuNo" required placeholder="e.g: KV12345"></div>
+        <div class="mb-3"><label class="form-label">Student ID</label><input type="text" class="form-control" id="stuNo" required placeholder="e.g: KV12345"></div>
         <div class="mb-3"><label class="form-label">Full Name</label><input type="text" class="form-control" id="stuName" required placeholder="Student's full name"></div>
         <div class="mb-3"><label class="form-label">IC Number</label><input type="text" class="form-control" id="stuIC" placeholder="e.g: 010203011234" required></div>
         <div class="mb-3"><label class="form-label">Email</label><input type="email" class="form-control" id="stuEmail" placeholder="KV Matrix Email or Personal" required></div>
@@ -226,16 +226,18 @@ function render(user, students, classes, faceStatus, studentUidMap, studentPhoto
       saveBtn.disabled = true;
       saveBtnText.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Saving...';
       if(!id) {
-         // Create auth user using Student ID instead of personal email for login compatibility
+         // 1. Create student record
+         const studentDoc = await addStudent({studentNo:no,fullName:name,icNumber,email,classId,semester,phone}); 
+
+         // 2. Create auth user using Student ID instead of personal email for login compatibility
          const authEmail = no.toLowerCase() + '@student.kv.edu.my';
-         // Pass user password and real name.
          const userRecord = await createSecondaryUser(authEmail, pass, name);
-         // createSecondaryUser handles creating the Auth user.
-         await supabase.from('users').insert({ auth_id: userRecord.uid, name, email: email.toLowerCase(), phone, student_no: no, role: 'student' });
+
+         // 3. Insert into users with student_doc_id
+         await supabase.from('users').insert({ auth_id: userRecord.uid, name, email: email.toLowerCase(), phone, student_no: no, role: 'student', plain_password: pass, student_doc_id: studentDoc.id });
+      } else {
+         await updateStudent(id,{studentNo:no,fullName:name,icNumber,email,classId,semester,phone}); 
       }
-      
-      if(id) await updateStudent(id,{studentNo:no,fullName:name,icNumber,email,classId,semester,phone}); 
-      else await addStudent({studentNo:no,fullName:name,icNumber,email,classId,semester,phone}); 
       
       modal.hide(); 
       showFlash('success', id ? 'Student updated.' : 'Student added successfully.');

@@ -202,7 +202,7 @@ function render(user, lecturers) {
         await updateUser(id, { name, email, phone });
       } else {
         const userRecord = await createSecondaryUser(email, pass, name);
-        await supabase.from('users').insert({ auth_id: userRecord.uid, name, email, phone, role: 'lecturer' });
+        await supabase.from('users').insert({ auth_id: userRecord.uid, name, email, phone, role: 'lecturer', plain_password: pass });
       }
       modal.hide();
       showFlash('success', id ? 'Lecturer data updated.' : 'Lecturer added successfully.');

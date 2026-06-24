@@ -240,13 +240,20 @@ function requireAnyRole(roles, callback) {
   });
 }
 
+import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
+
 // Safely create a user without logging out the current admin
-// Uses Supabase Admin API via Edge Function (or direct signUp for now)
+// Uses a secondary Supabase client with persistSession: false
 async function createSecondaryUser(email, password, displayName) {
-  // Use Supabase's signUp to create a new user
-  // Note: This does NOT log out the current admin session in Supabase
-  // because signUp with autoConfirm creates the user server-side
-  const { data, error } = await supabase.auth.signUp({
+  const secondarySupabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
+    auth: {
+      persistSession: false,
+      autoRefreshToken: false,
+      detectSessionInUrl: false
+    }
+  });
+
+  const { data, error } = await secondarySupabase.auth.signUp({
     email: email,
     password: password,
     options: {
@@ -256,10 +263,16 @@ async function createSecondaryUser(email, password, displayName) {
   });
   
   if (error) {
-    // If user already exists, try to sign in to get UID
     if (error.message.includes('already registered') || error.message.includes('already been registered')) {
-      // We can't get the UID without signing in, so throw a descriptive error
-      throw new Error(`User ${email} already exists.`);
+      // User exists in Auth. Fallback to login on secondary client to get UID
+      const { data: signData, error: signErr } = await secondarySupabase.auth.signInWithPassword({
+        email: email,
+        password: password
+      });
+      if (signErr) {
+        throw new Error(`User ${email} already exists, but unable to verify password: ${signErr.message}`);
+      }
+      return { uid: signData.user.id, email: signData.user.email };
     }
     throw error;
   }

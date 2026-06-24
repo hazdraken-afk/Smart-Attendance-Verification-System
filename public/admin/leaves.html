@@ -14,7 +14,7 @@
 <script type="module">
 import { requireRole } from '/js/auth.js';
 import { renderLayout, h, showFlash } from '/js/ui.js';
-import { getAllMedicalLeaves, updateMedicalLeaveStatus, getClasses, SEMESTERS } from '/js/db.js';
+import { getAllMedicalLeaves, updateMedicalLeaveStatus, getClasses, SEMESTERS, supabase } from '/js/db.js?v=2';
 
 requireRole('admin', async (user) => {
   renderLayout(user, 'Medical Leaves', `
@@ -80,7 +80,26 @@ requireRole('admin', async (user) => {
 
   async function loadLeaves() {
     try {
-      allLeaves = await getAllMedicalLeaves();
+      const fetchedLeaves = await getAllMedicalLeaves();
+      
+      const classMap = {};
+      classes.forEach(c => classMap[c.id] = c.className);
+
+      allLeaves = fetchedLeaves.map(l => {
+        l.className = classMap[l.classId] || 'Unknown';
+        return l;
+      });
+
+      // Fetch students for semester data
+      const { data: allStudents } = await supabase.from('students').select('id, semester');
+      if (allStudents) {
+        const semesterMap = {};
+        allStudents.forEach(s => semesterMap[s.id] = s.semester);
+        allLeaves.forEach(l => {
+          l.semester = semesterMap[l.studentId] || '-';
+        });
+      }
+
       renderTable();
     } catch (err) {
       console.error(err);
@@ -146,7 +165,10 @@ requireRole('admin', async (user) => {
       btn.addEventListener('click', async (e) => {
         const id = e.currentTarget.dataset.id;
         if (confirm('Approve this medical leave?')) {
-          await updateStatus(id, 'approved');
+          const originalHtml = e.currentTarget.innerHTML;
+          e.currentTarget.disabled = true;
+          e.currentTarget.innerHTML = '<span class="spinner-border spinner-border-sm"></span>';
+          await updateStatus(id, 'approved', e.currentTarget, originalHtml);
         }
       });
     });
@@ -154,7 +176,10 @@ requireRole('admin', async (user) => {
       btn.addEventListener('click', async (e) => {
         const id = e.currentTarget.dataset.id;
         if (confirm('Reject this medical leave?')) {
-          await updateStatus(id, 'rejected');
+          const originalHtml = e.currentTarget.innerHTML;
+          e.currentTarget.disabled = true;
+          e.currentTarget.innerHTML = '<span class="spinner-border spinner-border-sm"></span>';
+          await updateStatus(id, 'rejected', e.currentTarget, originalHtml);
         }
       });
     });
@@ -164,7 +189,7 @@ requireRole('admin', async (user) => {
   document.getElementById('filterCourse').addEventListener('change', renderTable);
   document.getElementById('filterSemester').addEventListener('change', renderTable);
 
-  async function updateStatus(id, newStatus) {
+  async function updateStatus(id, newStatus, btn, originalHtml) {
     try {
       await updateMedicalLeaveStatus(id, newStatus);
       showFlash('success', `Leave ${newStatus} successfully.`);
@@ -172,6 +197,10 @@ requireRole('admin', async (user) => {
     } catch (err) {
       console.error(err);
       showFlash('error', 'Update failed: ' + err.message);
+      if (btn) {
+        btn.disabled = false;
+        btn.innerHTML = originalHtml;
+      }
     }
   }
 

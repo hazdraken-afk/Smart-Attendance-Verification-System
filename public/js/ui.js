@@ -11,7 +11,7 @@ function h(str) {
 
 function renderLayout(user, pageTitle, contentHtml) {
   // CRITICAL: Force Bootstrap dark mode
-  document.documentElement.setAttribute('data-bs-theme', 'dark');
+  document.documentElement.setAttribute('data-bs-theme', 'light');
   document.documentElement.lang = 'en';
 
   const isAdmin = user.role === 'admin';
@@ -19,7 +19,7 @@ function renderLayout(user, pageTitle, contentHtml) {
   const isStudent = user.role === 'student';
   const currentPage = window.location.pathname.split('/').pop();
 
-  document.title = `${pageTitle} | KV Face Attendance`;
+  document.title = `${pageTitle} | Smart Attendance Verification System`;
 
   let subTitle = '';
   if (isAdmin) subTitle = 'System Administrator';
@@ -81,7 +81,7 @@ function renderLayout(user, pageTitle, contentHtml) {
         <div class="logo-icon"><img src="/assets/kv-logo.png" alt="KV Logo"></div>
         <div>
           <span class="logo-name">KV Kangar</span>
-          <span class="logo-sub">Face Attendance</span>
+          <span class="logo-sub">Smart Attendance Verification System</span>
         </div>
       </a>
       <button class="sidebar-close d-lg-none" id="sidebarClose"><i class="bi bi-x-lg"></i></button>
@@ -131,7 +131,7 @@ function renderLayout(user, pageTitle, contentHtml) {
     <footer class="kv-footer">
       <div class="kv-footer-inner">
         <div class="footer-brand">
-          <span>KV Face Attendance © ${new Date().getFullYear()} · Supabase + face-api.js</span>
+          <span>Smart Attendance Verification System © ${new Date().getFullYear()} · Supabase + face-api.js</span>
         </div>
         <span>Created by <strong class="creator-name">Hamiz</strong></span>
       </div>

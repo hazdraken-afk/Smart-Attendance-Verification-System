@@ -189,7 +189,7 @@ onAuthReady(async (user) => {
   `);
 
   // Fetch student data
-  let studentDocId = user.studentDocId;
+  let studentDocId = user.student_doc_id;
   let studentData = null;
   let classId = null;
   let className = '';
@@ -209,13 +209,22 @@ onAuthReady(async (user) => {
       }
     }
 
-    if (!studentData && user.studentNo) {
-      const sq = await getDocs(query(collection(db, 'students'), where('studentNo', '==', user.studentNo)));
-      if (!sq.empty) {
-        studentDocId = sq.docs[0].id;
-        studentData = { id: studentDocId, ...sq.docs[0].data() };
-        classId = studentData.classId;
-        semester = studentData.semester;
+    if (!studentData && user.student_no) {
+      const { data: studentDataFallback } = await supabase
+        .from('students')
+        .select('*')
+        .eq('student_no', user.student_no)
+        .single();
+      if (studentDataFallback) {
+        studentDocId = studentDataFallback.id;
+        studentData = { 
+          id: studentDocId,
+          classId: studentDataFallback.class_id,
+          semester: studentDataFallback.semester,
+          ...studentDataFallback 
+        };
+        classId = studentDataFallback.class_id;
+        semester = studentDataFallback.semester;
       }
     }
 
@@ -301,7 +310,7 @@ onAuthReady(async (user) => {
               <div class="small text-uppercase opacity-60" style="font-size:.7rem;letter-spacing:1px">Welcome back,</div>
               <strong class="fs-5">${h(user.name || 'Student')}</strong>
               <div class="d-flex flex-wrap gap-2 mt-1">
-                ${user.studentNo ? '<span class="welcome-badge" style="background:rgba(96,165,250,.12);color:var(--sky);border:1px solid rgba(96,165,250,.15)"><i class="bi bi-hash"></i>' + h(user.studentNo) + '</span>' : ''}
+                ${user.student_no ? '<span class="welcome-badge" style="background:rgba(96,165,250,.12);color:var(--sky);border:1px solid rgba(96,165,250,.15)"><i class="bi bi-hash"></i>' + h(user.student_no) + '</span>' : ''}
                 ${className ? '<span class="welcome-badge" style="background:rgba(167,139,250,.12);color:var(--lavender);border:1px solid rgba(167,139,250,.15)"><i class="bi bi-mortarboard"></i>' + h(className) + '</span>' : ''}
                 ${semester ? '<span class="welcome-badge" style="background:rgba(251,191,36,.12);color:var(--gold);border:1px solid rgba(251,191,36,.15)"><i class="bi bi-calendar3"></i>Sem ' + h(semester) + '</span>' : ''}
                 ${gamiBadge}

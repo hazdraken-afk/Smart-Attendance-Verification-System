@@ -1,4 +1,4 @@
-const CACHE_NAME = 'face-attendance-v13';
+const CACHE_NAME = 'face-attendance-v14';
 const ASSETS = [
   '/',
   '/index.html',

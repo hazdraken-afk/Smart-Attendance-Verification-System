@@ -1,4 +1,4 @@
-﻿<!DOCTYPE html><html lang="en" data-bs-theme="dark"><head>
+<!DOCTYPE html><html lang="en" data-bs-theme="dark"><head>
     <link rel="manifest" href="/manifest.json">
     <meta name="theme-color" content="#0f1117">
     <link rel="apple-touch-icon" href="/assets/kv-logo.png">
@@ -47,7 +47,7 @@ requireRole('admin', async (user) => {
       <div class="row">
         <div class="col-md-4">
           <strong>Name:</strong> ${h(student.fullName)}<br>
-          <strong>No. Matriks:</strong> ${h(student.studentNo)}<br>
+          <strong>Student ID:</strong> ${h(student.studentNo)}<br>
           <strong>Course:</strong> <span class="badge bg-primary">${cls ? h(cls.className) : '-'}</span>
         </div>
         <div class="col-md-4">

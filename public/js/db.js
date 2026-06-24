@@ -528,7 +528,8 @@ async function addMedicalLeave(data) {
       student_id: data.studentId, student_no: data.studentNo, student_name: data.studentName,
       class_id: data.classId, reason: data.reason, start_date: data.startDate,
       end_date: data.endDate, apply_date: data.applyDate, status: data.status || 'pending',
-      lecturer_id: data.lecturerId, attachment: data.attachment,
+      lecturer_id: Array.isArray(data.lecturerIds) ? data.lecturerIds[0] : (data.lecturerId || data.lecturerIds), 
+      attachment: data.files ? JSON.stringify(data.files) : data.attachment,
     })
     .select()
     .single();
@@ -625,8 +626,18 @@ function mapLeave(d) {
     id: d.id, studentId: d.student_id, studentNo: d.student_no, studentName: d.student_name,
     classId: d.class_id, reason: d.reason, startDate: d.start_date, endDate: d.end_date,
     applyDate: d.apply_date, status: d.status, lecturerId: d.lecturer_id,
-    attachment: d.attachment, createdAt: d.created_at
+    lecturerIds: d.lecturer_id ? [d.lecturer_id] : [],
+    files: parseFiles(d.attachment), attachment: d.attachment, createdAt: d.created_at
   };
+}
+
+function parseFiles(attachment) {
+  if (!attachment) return [];
+  try {
+    const parsed = JSON.parse(attachment);
+    if (Array.isArray(parsed)) return parsed;
+  } catch (e) {}
+  return [attachment];
 }
 
 // ───── OPTIMIZATIONS ─────

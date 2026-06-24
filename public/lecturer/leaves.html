@@ -14,7 +14,7 @@
 <script type="module">
 import { requireRole } from '/js/auth.js';
 import { renderLayout, h, showFlash } from '/js/ui.js';
-import { getAllMedicalLeaves, getLecturerClasses, updateMedicalLeaveStatus, getClasses, SEMESTERS } from '/js/db.js';
+import { getAllMedicalLeaves, getLecturerClasses, updateMedicalLeaveStatus, getClasses, SEMESTERS, supabase } from '/js/db.js?v=2';
 
 requireRole('lecturer', async (user) => {
   renderLayout(user, 'Medical Leaves', `
@@ -85,13 +85,32 @@ requireRole('lecturer', async (user) => {
         getLecturerClasses(user.id)
       ]);
       
+      const classMap = {};
+      classes.forEach(c => classMap[c.id] = c.className);
+
       const allowedClassIds = new Set(lecClasses.map(lc => lc.classId));
       allLeaves = fetchedLeaves.filter(l => {
         if (l.lecturerIds && Array.isArray(l.lecturerIds) && l.lecturerIds.length > 0) {
           return l.lecturerIds.includes(user.id);
         }
         return allowedClassIds.has(l.classId);
+      }).map(l => {
+        // Find semester using student API or fallback
+        // Since we don't fetch all students here to keep it lightweight,
+        // we can fetch students lazily, or just use l.classId mapping
+        l.className = classMap[l.classId] || 'Unknown';
+        return l;
       });
+
+      // Fetch students for semester data
+      const { data: allStudents } = await supabase.from('students').select('id, semester');
+      if (allStudents) {
+        const semesterMap = {};
+        allStudents.forEach(s => semesterMap[s.id] = s.semester);
+        allLeaves.forEach(l => {
+          l.semester = semesterMap[l.studentId] || '-';
+        });
+      }
 
       renderTable();
     } catch (err) {
@@ -158,7 +177,10 @@ requireRole('lecturer', async (user) => {
       btn.addEventListener('click', async (e) => {
         const id = e.currentTarget.dataset.id;
         if (confirm('Approve this medical leave?')) {
-          await updateStatus(id, 'approved');
+          const originalHtml = e.currentTarget.innerHTML;
+          e.currentTarget.disabled = true;
+          e.currentTarget.innerHTML = '<span class="spinner-border spinner-border-sm"></span>';
+          await updateStatus(id, 'approved', e.currentTarget, originalHtml);
         }
       });
     });
@@ -166,7 +188,10 @@ requireRole('lecturer', async (user) => {
       btn.addEventListener('click', async (e) => {
         const id = e.currentTarget.dataset.id;
         if (confirm('Reject this medical leave?')) {
-          await updateStatus(id, 'rejected');
+          const originalHtml = e.currentTarget.innerHTML;
+          e.currentTarget.disabled = true;
+          e.currentTarget.innerHTML = '<span class="spinner-border spinner-border-sm"></span>';
+          await updateStatus(id, 'rejected', e.currentTarget, originalHtml);
         }
       });
     });
@@ -176,7 +201,7 @@ requireRole('lecturer', async (user) => {
   document.getElementById('filterCourse').addEventListener('change', renderTable);
   document.getElementById('filterSemester').addEventListener('change', renderTable);
 
-  async function updateStatus(id, newStatus) {
+  async function updateStatus(id, newStatus, btn, originalHtml) {
     try {
       await updateMedicalLeaveStatus(id, newStatus);
       showFlash('success', `Leave ${newStatus} successfully.`);
@@ -184,6 +209,10 @@ requireRole('lecturer', async (user) => {
     } catch (err) {
       console.error(err);
       showFlash('error', 'Update failed: ' + err.message);
+      if (btn) {
+        btn.disabled = false;
+        btn.innerHTML = originalHtml;
+      }
     }
   }
 
