@@ -1,0 +1,196 @@
+<!DOCTYPE html><html lang="en"><head>
+    <link rel="manifest" href="/manifest.json">
+    <meta name="theme-color" content="#0f1117">
+    <link rel="apple-touch-icon" href="/assets/kv-logo.png">
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Seed Data | KV Face Attendance</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css">
+<link rel="stylesheet" href="/css/style.css?v=2">
+<style>.seed-page{max-width:700px;margin:3rem auto;padding:0 1.5rem} .log{font-family:var(--font-m);font-size:.78rem;max-height:500px;overflow-y:auto;background:rgba(0,0,0,.4);border:1px solid var(--border);border-radius:8px;padding:1rem;white-space:pre-wrap}</style>
+</head><body>
+<div class="seed-page">
+  <h3 style="font-family:var(--font-h);color:var(--cyan)">🌱 Seed Demo Data</h3>
+  <p class="text-muted small mb-3">This will create demo accounts and sample data in Supabase.</p>
+  <div class="mb-3">
+    <button class="btn btn-primary" id="seedBtn">🚀 Start Seed Data</button>
+    <button class="btn btn-danger ms-2" id="clearBtn">🗑️ Delete All Data</button>
+  </div>
+  <div class="log" id="log">Ready. Click a button to start.</div>
+</div>
+<script type="module">
+import { supabase } from '/js/supabase-config.js';
+
+const log = document.getElementById('log');
+function say(msg) { log.textContent += '\n' + msg; log.scrollTop = log.scrollHeight; }
+
+async function createOrLogin(email, password, displayName) {
+  try {
+    const { data, error } = await supabase.auth.signUp({
+      email: email,
+      password: password,
+      options: { data: { display_name: displayName } }
+    });
+    if (error) {
+      if (error.message.includes('already registered') || error.message.includes('already been registered')) {
+        const { data: loginData, error: loginErr } = await supabase.auth.signInWithPassword({ email, password });
+        if (loginErr) throw loginErr;
+        say('⚠️ Already exists: ' + email + ' (uid: ' + loginData.user.id + ')');
+        return loginData.user.id;
+      }
+      throw error;
+    }
+    say('✅ Created: ' + email + ' (uid: ' + data.user.id + ')');
+    return data.user.id;
+  } catch(e) {
+    say('❌ Error creating ' + email + ': ' + e.message);
+    throw e;
+  }
+}
+
+document.getElementById('seedBtn').addEventListener('click', async () => {
+  document.getElementById('seedBtn').disabled = true;
+  say('⏳ Starting seed...');
+
+  try {
+    // 1. Create Admin & write user doc
+    say('\n--- Creating Supabase Auth accounts ---');
+
+    const adminUid = await createOrLogin('admin@kv.edu.my', 'Adminkvkrha002', 'Admin KV');
+    await supabase.from('users').upsert({ auth_id: adminUid, name: 'Admin KV', email: 'admin@kv.edu.my', role: 'admin' }, { onConflict: 'auth_id' });
+    say('  → users/admin written');
+
+    // Sign out first, then create lecturer
+    await supabase.auth.signOut();
+
+    const lecturerUid = await createOrLogin('hafizah@kv.edu.my', 'lecturer123', 'Pn. Hafizah');
+    await supabase.from('users').upsert({ auth_id: lecturerUid, name: 'Pn. Hafizah', email: 'hafizah@kv.edu.my', role: 'lecturer' }, { onConflict: 'auth_id' });
+    say('  → users/lecturer written');
+
+    // 2. Classes
+    say('\n--- Creating courses ---');
+    const classRefs = {};
+    const classNames = ['DKB2', 'DKB3', 'DIT1'];
+    for (const cn of classNames) {
+      const { data: ref, error } = await supabase.from('classes').insert({ class_name: cn }).select().single();
+      if (error) throw error;
+      classRefs[cn] = ref.id;
+      say('  ✅ Course: ' + cn);
+    }
+
+    // 3. Subjects
+    say('\n--- Creating subjects ---');
+    const subjectData = [
+      { subject_code: 'DKB2013', subject_name: 'Web Programming' },
+      { subject_code: 'DKB2023', subject_name: 'Data Structure & Algorithm' },
+      { subject_code: 'DKB2033', subject_name: 'Object Oriented Programming' },
+    ];
+    const subjectRefs = {};
+    for (const s of subjectData) {
+      const { data: ref, error } = await supabase.from('subjects').insert(s).select().single();
+      if (error) throw error;
+      subjectRefs[s.subject_code] = ref.id;
+      say('  ✅ ' + s.subject_code + ' — ' + s.subject_name);
+    }
+
+    // 4. Students + Supabase Auth accounts
+    say('\n--- Creating students + Auth accounts ---');
+    const studentData = [
+      { studentNo: 'KV10001', fullName: 'Ahmad Farhan bin Razak' },
+      { studentNo: 'KV10002', fullName: 'Nurul Aisyah binti Hassan' },
+      { studentNo: 'KV10003', fullName: 'Muhammad Irfan bin Yusof' },
+      { studentNo: 'KV10004', fullName: 'Siti Nurhaliza binti Ahmad' },
+      { studentNo: 'KV10005', fullName: 'Daniel Ariff bin Mohd Noor' },
+    ];
+    const studentRefs = [];
+    for (const s of studentData) {
+      const { data: ref, error } = await supabase.from('students').insert({ 
+        student_no: s.studentNo, full_name: s.fullName, class_id: classRefs['DKB2'], is_archived: false 
+      }).select().single();
+      if (error) throw error;
+      studentRefs.push({ docId: ref.id, ...s });
+      say('  ✅ ' + s.studentNo + ' — ' + s.fullName);
+    }
+
+    // Create student Supabase Auth accounts
+    say('\n--- Creating student login accounts ---');
+    await supabase.auth.signOut();
+    for (const s of studentRefs) {
+      const email = s.studentNo.toLowerCase() + '@student.kv.edu.my';
+      const uid = await createOrLogin(email, 'student123', s.fullName);
+      await supabase.from('users').upsert({
+        auth_id: uid,
+        name: s.fullName,
+        email: email,
+        role: 'student',
+        student_no: s.studentNo,
+        student_doc_id: s.docId,
+      }, { onConflict: 'auth_id' });
+      say('  → ' + s.studentNo + ' → ' + email);
+      await supabase.auth.signOut();
+    }
+
+    // Sign back in as admin for remaining operations
+    say('\n--- Re-logging in as admin ---');
+    await supabase.auth.signInWithPassword({ email: 'admin@kv.edu.my', password: 'Adminkvkrha002' });
+
+    // 5. Lecturer-Class
+    say('\n--- Assigning lecturer ---');
+    // Get lecturer user id
+    const { data: lecUser } = await supabase.from('users').select('id').eq('email', 'hafizah@kv.edu.my').single();
+    const lecId = lecUser.id;
+    await supabase.from('lecturer_classes').insert({ lecturer_id: lecId, class_id: classRefs['DKB2'], semester: '' });
+    say('  ✅ Pn. Hafizah → DKB2');
+
+    // 6. Schedules
+    say('\n--- Creating schedules ---');
+    const scheduleData = [
+      { day_of_week:'Monday', start_time:'08:00:00', end_time:'10:00:00', class_id:classRefs['DKB2'], subject_id:subjectRefs['DKB2013'], lecturer_id:lecId, room:'B201' },
+      { day_of_week:'Wednesday', start_time:'10:00:00', end_time:'12:00:00', class_id:classRefs['DKB2'], subject_id:subjectRefs['DKB2023'], lecturer_id:lecId, room:'B202' },
+      { day_of_week:'Friday', start_time:'14:00:00', end_time:'16:00:00', class_id:classRefs['DKB2'], subject_id:subjectRefs['DKB2033'], lecturer_id:lecId, room:'C101' },
+    ];
+    for (const s of scheduleData) {
+      await supabase.from('schedules').insert(s);
+      say('  ✅ ' + s.day_of_week + ' ' + s.start_time.substring(0,5) + '-' + s.end_time.substring(0,5) + ' ' + s.room);
+    }
+
+    // 7. Enrollments
+    say('\n--- Creating enrollments ---');
+    let enrollCount = 0;
+    for (const s of studentRefs) {
+      for (const subCode in subjectRefs) {
+        await supabase.from('enrollments').insert({ student_id: s.docId, class_id: classRefs['DKB2'], subject_id: subjectRefs[subCode] });
+        enrollCount++;
+      }
+    }
+    say('  ✅ ' + enrollCount + ' enrollments created');
+
+    say('\n🎉 SEED COMPLETE!');
+    say('Admin Login:     admin@kv.edu.my / Adminkvkrha002');
+    say('Lecturer Login:  hafizah@kv.edu.my / lecturer123');
+    say('Student Login:   KV10001 / student123 (or KV10002-KV10005)');
+
+  } catch(e) {
+    say('\n❌ ERROR: ' + e.message);
+    console.error(e);
+  }
+  document.getElementById('seedBtn').disabled = false;
+});
+
+document.getElementById('clearBtn').addEventListener('click', async () => {
+  if (!confirm('WARNING: This will delete ALL database data. Continue?')) return;
+  document.getElementById('clearBtn').disabled = true;
+  say('\n🗑️ Deleting all data...');
+  const tables = ['audit_log', 'attendance', 'enrollments', 'schedules', 'lecturer_classes', 'face_descriptors', 'students', 'subjects', 'classes', 'medical_leaves', 'users'];
+  for (const table of tables) {
+    const { data, error } = await supabase.from(table).delete().neq('id', '00000000-0000-0000-0000-000000000000');
+    say('  ✅ Deleted ' + table);
+  }
+  say('\n✅ All data deleted.');
+  document.getElementById('clearBtn').disabled = false;
+});
+</script>
+
+<script>
+  if ('serviceWorker' in navigator) { window.addEventListener('load', () => { navigator.serviceWorker.register('/sw.js').catch(() => {}); }); }
+</script>
+</body></html>

@@ -1,0 +1,247 @@
+﻿<!DOCTYPE html><html lang="en" data-bs-theme="dark"><head>
+    <link rel="manifest" href="/manifest.json">
+    <meta name="theme-color" content="#0f1117">
+    <link rel="apple-touch-icon" href="/assets/kv-logo.png">
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Face Registration | KV Face Attendance</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@600;700;800&family=IBM+Plex+Mono:wght@400;500&family=DM+Sans:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.css">
+<link rel="stylesheet" href="/css/style.css?v=3">
+<script src="https://cdn.jsdelivr.net/npm/@vladmandic/face-api@1.7.12/dist/face-api.js"></script>
+<style>
+#videoContainer { position:relative; display:inline-block; margin-top: 10px; border: 4px solid var(--bg3); border-radius: 16px; overflow: hidden; }
+#videoContainer video { display: block; }
+#videoContainer canvas { position:absolute; top:0; left:0; }
+.confidence-badge { position: absolute; top: 10px; right: 10px; background: rgba(5, 12, 20, 0.75); backdrop-filter: blur(5px); padding: 4px 10px; border-radius: 20px; font-family: var(--font-m); font-size: 0.75rem; color: var(--cyan); border: 1px solid var(--border); }
+@media (max-width: 768px) {
+  #videoContainer { width: 100%; }
+  #videoContainer video { width: 100%; height: auto; max-width: 100%; }
+  #videoContainer canvas { width: 100%; height: auto; max-width: 100%; }
+}
+</style>
+</head><body>
+<div id="app"><div style="display:flex;align-items:center;justify-content:center;min-height:100vh"><div class="spinner-border text-info"></div></div></div>
+<script type="module">
+import { requireRole } from '/js/auth.js';
+import { renderLayout, h } from '/js/ui.js';
+import { getStudent, getClass, getFaceDescriptor, saveFaceDescriptor } from '/js/db.js';
+
+const params = new URLSearchParams(window.location.search);
+const studentId = params.get('student_id');
+if (!studentId) { window.location.href = '/admin/students.html'; }
+
+requireRole('admin', async (user) => {
+  const student = await getStudent(studentId);
+  if (!student) { window.location.href = '/admin/students.html'; return; }
+  const cls = await getClass(student.classId);
+  const fd = await getFaceDescriptor(studentId);
+
+  renderLayout(user, 'Face Registration - ' + student.fullName, `
+    <div class="d-flex align-items-center mb-3">
+      <a href="/admin/students.html" class="btn btn-outline-secondary btn-sm me-3"><i class="bi bi-arrow-left"></i> Back</a>
+      <h4 class="mb-0"><i class="bi bi-camera me-2"></i>Face Registration</h4>
+    </div>
+    <div class="card mb-3"><div class="card-body">
+      <div class="row">
+        <div class="col-md-4">
+          <strong>Name:</strong> ${h(student.fullName)}<br>
+          <strong>No. Matriks:</strong> ${h(student.studentNo)}<br>
+          <strong>Course:</strong> <span class="badge bg-primary">${cls ? h(cls.className) : '-'}</span>
+        </div>
+        <div class="col-md-4">
+          <strong>Status Face:</strong><br>
+          ${fd ? '<span class="badge bg-success fs-6"><i class="bi bi-check-circle"></i> Registered</span>' : '<span class="badge bg-danger fs-6"><i class="bi bi-x-circle"></i> Not Registered</span>'}
+        </div>
+        <div class="col-md-4">
+          <div id="statusBox" class="alert alert-info mb-0"><i class="bi bi-info-circle"></i> Ready to capture face.</div>
+        </div>
+      </div>
+    </div></div>
+    <div class="row g-3">
+      <div class="col-md-7">
+        <div class="card">
+          <div class="card-header bg-dark"><i class="bi bi-camera-video me-2"></i>Camera</div>
+          <div class="card-body text-center bg-dark p-2">
+            <div id="videoContainer">
+              <video id="video" width="640" height="480" autoplay muted playsinline></video>
+              <canvas id="overlay"></canvas>
+              <div id="confBox" class="confidence-badge" style="display:none">Confidence: <span id="confVal">0</span>%</div>
+            </div>
+          </div>
+          <div class="card-footer text-center">
+            <button id="btnStart" class="btn btn-success me-2"><i class="bi bi-camera-video"></i> Turn On Camera</button>
+            <button id="btnSwitchCam" class="btn btn-secondary me-2" style="display:none"><i class="bi bi-arrow-repeat"></i> Switch</button>
+            <button id="btnCapture" class="btn btn-primary" disabled><i class="bi bi-camera-fill"></i> Capture & Save Face</button>
+          </div>
+        </div>
+      </div>
+      <div class="col-md-5">
+        <div class="card h-100">
+          <div class="card-header bg-primary"><i class="bi bi-info-circle me-2"></i>Guide</div>
+          <div class="card-body">
+            <ol class="small">
+              <li class="mb-2">Click <strong>Turn On Camera</strong> and allow access.</li>
+              <li class="mb-2">Ensure face-api model is loaded. Check <strong>Status Model</strong> below.</li>
+              <li class="mb-2">Face the camera. A <span class="text-success fw-bold">green</span> box will appear when a face is detected.</li>
+              <li class="mb-2">Click <strong>Capture & Save Face</strong>.</li>
+              <li>Only <strong>ONE face</strong> should be in frame during capture.</li>
+            </ol>
+            <hr>
+            <div id="modelStatus" class="small"><i class="bi bi-hourglass-split text-warning"></i> Loading model...</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  `);
+
+  // Face API Logic
+  const MODEL_URL = '/models';
+  let modelsLoaded = false;
+  let stream = null;
+  let useFrontCamera = true;
+  let scanning = false;
+
+  async function loadModels() {
+    const status = document.getElementById('modelStatus');
+    try {
+      try {
+        await faceapi.tf.setBackend('webgl');
+        await faceapi.tf.ready();
+      } catch (err) {
+        console.warn('WebGL backend not supported, falling back to CPU', err);
+        await faceapi.tf.setBackend('cpu');
+        await faceapi.tf.ready();
+      }
+      
+      console.log('Using TFJS backend:', faceapi.tf.getBackend());
+      
+      await faceapi.nets.ssdMobilenetv1.loadFromUri(MODEL_URL);
+      await faceapi.nets.faceLandmark68Net.loadFromUri(MODEL_URL);
+      await faceapi.nets.faceRecognitionNet.loadFromUri(MODEL_URL);
+      modelsLoaded = true;
+      status.innerHTML = '<i class="bi bi-check-circle-fill text-success"></i> Model loaded successfully!';
+    } catch(e) {
+      status.innerHTML = '<i class="bi bi-x-circle-fill text-danger"></i> Failed to load model: ' + e.message +
+        '<br><small>Ensure folder <code>/models/</code> exists. See README.</small>';
+      console.error(e);
+    }
+  }
+
+  document.getElementById('btnStart').addEventListener('click', async () => {
+    if (!modelsLoaded) { alert('Model not loaded yet. Please wait.'); return; }
+    startCamera();
+  });
+
+  document.getElementById('btnSwitchCam').addEventListener('click', () => {
+    useFrontCamera = !useFrontCamera;
+    if (stream) { stream.getTracks().forEach(t => t.stop()); stream = null; }
+    startCamera();
+  });
+
+  async function startCamera() {
+    try {
+      const constraints = {
+        video: {
+          facingMode: useFrontCamera ? "user" : "environment",
+          width: { ideal: 640 },
+          height: { ideal: 480 }
+        }
+      };
+      stream = await navigator.mediaDevices.getUserMedia(constraints);
+      const video = document.getElementById('video');
+      video.srcObject = stream;
+      await new Promise(resolve => video.onloadedmetadata = () => { resolve(); });
+      await video.play();
+
+      const overlay = document.getElementById('overlay');
+      overlay.width = video.videoWidth;
+      overlay.height = video.videoHeight;
+      video.width = video.videoWidth;
+      video.height = video.videoHeight;
+
+      document.getElementById('btnStart').style.display = 'none';
+      document.getElementById('btnSwitchCam').style.display = '';
+      document.getElementById('btnCapture').disabled = false;
+      setStatus('info','Camera active. Position your face.');
+      
+      if (!scanning) {
+        scanning = true;
+        startDetectionLoop();
+      }
+    } catch(e) { setStatus('danger','Failed to access camera: ' + e.message); }
+  }
+
+  async function startDetectionLoop() {
+    const video = document.getElementById('video');
+    const overlay = document.getElementById('overlay');
+    const dims = faceapi.matchDimensions(overlay, video, true);
+    async function detect() {
+      if (!scanning) return;
+      const results = await faceapi.detectAllFaces(video, new faceapi.SsdMobilenetv1Options({ minConfidence:0.5 })).withFaceLandmarks();
+      const resized = faceapi.resizeResults(results, dims);
+      const ctx = overlay.getContext('2d');
+      ctx.clearRect(0,0,overlay.width,overlay.height);
+      faceapi.draw.drawDetections(overlay, resized);
+      
+      const cb = document.getElementById('confBox');
+      const cv = document.getElementById('confVal');
+
+      if (results.length === 1) {
+        setStatus('success','1 face detected ✓');
+        cb.style.display = 'block';
+        // We'll use a dummy confidence if not using face descriptors in loop, 
+        // but let's try to get descriptor for score
+        cv.textContent = 'High'; 
+      }
+      else if (results.length > 1) {
+        setStatus('warning', results.length + ' face detected. Ensure only 1!');
+        cb.style.display = 'none';
+      }
+      else {
+        setStatus('info','No face detected...');
+        cb.style.display = 'none';
+      }
+      if (scanning) requestAnimationFrame(detect);
+    }
+    detect();
+  }
+
+  document.getElementById('btnCapture').addEventListener('click', async () => {
+    const video = document.getElementById('video');
+    setStatus('warning','Detecting and saving face...');
+    document.getElementById('btnCapture').disabled = true;
+    try {
+      const detection = await faceapi.detectSingleFace(video, new faceapi.SsdMobilenetv1Options({ minConfidence:0.5 }))
+        .withFaceLandmarks().withFaceDescriptor();
+      if (!detection) {
+        setStatus('danger','No face detected. Try again.');
+        document.getElementById('btnCapture').disabled = false;
+        return;
+      }
+      const descriptor = Array.from(detection.descriptor);
+      await saveFaceDescriptor(studentId, descriptor);
+      setStatus('success','✓ Face saved successfully! Student is now registered.');
+    } catch(e) {
+      setStatus('danger','Error: ' + e.message);
+      document.getElementById('btnCapture').disabled = false;
+    }
+  });
+
+  function setStatus(type, msg) {
+    const box = document.getElementById('statusBox');
+    const icons = {success:'check-circle-fill',info:'info-circle',warning:'exclamation-triangle',danger:'x-circle-fill'};
+    box.className = 'alert alert-' + type + ' mb-0';
+    box.innerHTML = '<i class="bi bi-' + (icons[type]||'info-circle') + '"></i> ' + msg;
+  }
+
+  loadModels();
+});
+</script>
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
+
+<script>
+  if ('serviceWorker' in navigator) { window.addEventListener('load', () => { navigator.serviceWorker.register('/sw.js').catch(() => {}); }); }
+</script>
+</body></html>

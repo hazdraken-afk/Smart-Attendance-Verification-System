@@ -1,0 +1,50 @@
+﻿<!DOCTYPE html><html lang="en" data-bs-theme="dark"><head>
+    <link rel="manifest" href="/manifest.json">
+    <meta name="theme-color" content="#0f1117">
+    <link rel="apple-touch-icon" href="/assets/kv-logo.png">
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Courses & Sessions | KV Face Attendance</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@600;700;800&family=IBM+Plex+Mono:wght@400;500&family=DM+Sans:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.css">
+<link rel="stylesheet" href="/css/style.css?v=3">
+</head><body>
+<div id="app"><div style="display:flex;align-items:center;justify-content:center;min-height:100vh"><div class="spinner-border text-info"></div></div></div>
+<script type="module">
+import { requireRole } from '/js/auth.js';
+import { renderLayout, h } from '/js/ui.js';
+import { getSchedulesByLecturer, getClasses, getSubjects } from '/js/db.js';
+
+const DAYS_ORDER = ['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday'];
+
+requireRole('lecturer', async (user) => {
+  const [schedules, classes, subjects] = await Promise.all([getSchedulesByLecturer(user.id), getClasses(), getSubjects()]);
+  schedules.sort((a,b) => DAYS_ORDER.indexOf(a.dayOfWeek) - DAYS_ORDER.indexOf(b.dayOfWeek) || (a.startTime||'').localeCompare(b.startTime||''));
+
+  renderLayout(user, 'Courses & Sessions', `
+    <h4 class="mb-3"><i class="bi bi-camera-video-fill me-2"></i>My Courses & Sessions</h4>
+    <div class="card"><div class="card-body p-0">
+      <table class="table table-hover mb-0"><thead><tr><th>Day</th><th>Time</th><th>Course</th><th>Semester</th><th>Subject</th><th>Room</th><th>Actions</th></tr></thead>
+      <tbody>
+        ${schedules.map(s => {
+          const cls = classes.find(c=>c.id===s.classId);
+          const sub = subjects.find(sb=>sb.id===s.subjectId);
+          return `<tr><td>${s.dayOfWeek}</td><td>${(s.startTime||'').substring(0,5)} - ${(s.endTime||'').substring(0,5)}</td>
+            <td><span class="badge bg-primary">${cls?h(cls.className):'-'}</span></td>
+            <td><span class="badge bg-info text-dark">${h(s.semester||'-')}</span></td>
+            <td>${sub?h(sub.subjectCode):'-'}</td><td>${h(s.room||'-')}</td>
+            <td><a href="/lecturer/attendance.html?schedule_id=${s.id}" class="btn btn-success btn-sm"><i class="bi bi-camera-video me-1"></i>Take Attendance</a></td></tr>`;
+        }).join('')}
+        ${!schedules.length ? '<tr><td colspan="7" class="text-center text-muted py-3">No sessions assigned. Contact admin.</td></tr>' : ''}
+      </tbody></table>
+    </div></div>
+  `);
+});
+</script>
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
+
+<script>
+  if ('serviceWorker' in navigator) { window.addEventListener('load', () => { navigator.serviceWorker.register('/sw.js').catch(() => {}); }); }
+</script>
+</body></html>

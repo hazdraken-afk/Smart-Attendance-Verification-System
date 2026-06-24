@@ -1,0 +1,235 @@
+<!DOCTYPE html><html lang="en" data-bs-theme="dark"><head>
+    <link rel="manifest" href="/manifest.json">
+    <meta name="theme-color" content="#0f1117">
+    <link rel="apple-touch-icon" href="/assets/kv-logo.png">
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Analytics Dashboard | KV Face Attendance</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@600;700;800&family=IBM+Plex+Mono:wght@400;500&family=DM+Sans:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.css">
+<link rel="stylesheet" href="/css/style.css?v=3">
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<style>
+  .analytics-card { background: rgba(22,25,38,.85); border: 1px solid var(--border); border-radius: 12px; padding: 1.25rem; }
+  .analytics-card .card-title { font-family: var(--font-h); font-weight: 700; font-size: 1rem; margin-bottom: 1rem; }
+  .stat-box { text-align: center; padding: .75rem; border-radius: 10px; background: rgba(255,255,255,.03); }
+  .stat-box .val { font-family: var(--font-h); font-size: 1.8rem; font-weight: 800; line-height: 1; }
+  .stat-box .lbl { font-size: .75rem; color: var(--muted); margin-top: .25rem; }
+  .absentee-row { display: flex; justify-content: space-between; align-items: center; padding: .5rem 0; border-bottom: 1px solid var(--border); }
+  .absentee-row:last-child { border-bottom: none; }
+  canvas { max-height: 260px; }
+</style>
+</head><body>
+<div id="app"><div style="display:flex;align-items:center;justify-content:center;min-height:100vh"><div class="spinner-border text-info"></div></div></div>
+<script type="module">
+import { requireRole } from '/js/auth.js';
+import { renderLayout, h, showFlash } from '/js/ui.js';
+import { getSchedulesByLecturer, getAllAttendance, getClasses, getSubjects, getStudents } from '/js/db.js';
+
+requireRole('lecturer', async (user) => {
+  renderLayout(user, 'Analytics Dashboard', `
+    <h4 class="mb-3"><i class="bi bi-graph-up me-2"></i>Analytics Dashboard</h4>
+    <div class="text-center py-5"><div class="spinner-border text-info"></div><p class="mt-2 text-muted">Loading analytics...</p></div>
+  `);
+
+  try {
+    const [mySchedules, allAttendance, allClasses, allSubjects, allStudents] = await Promise.all([
+      getSchedulesByLecturer(user.id),
+      getAllAttendance(),
+      getClasses(),
+      getSubjects(),
+      getStudents()
+    ]);
+
+    const myScheduleIds = new Set(mySchedules.map(s => s.id));
+    const myAttendance = allAttendance.filter(a => myScheduleIds.has(a.scheduleId));
+
+    // Build lookup maps
+    const classMap = {}; allClasses.forEach(c => classMap[c.id] = c);
+    const subjectMap = {}; allSubjects.forEach(s => subjectMap[s.id] = s);
+    const studentMap = {}; allStudents.forEach(s => studentMap[s.id] = s);
+    const scheduleMap = {}; mySchedules.forEach(s => scheduleMap[s.id] = s);
+
+    // ──── OVERVIEW STATS ────
+    const totalSessions = new Set(myAttendance.map(a => a.scheduleId + '|' + (a.attendanceDate || a.date))).size;
+    const totalPresent = myAttendance.filter(a => a.status === 'present').length;
+    const totalLate = myAttendance.filter(a => a.status === 'late').length;
+    const totalRecords = myAttendance.length;
+    const overallRate = totalRecords > 0 ? Math.round(((totalPresent + totalLate) / totalRecords) * 100) : 0;
+
+    // ──── WEEKLY TREND (last 8 weeks) ────
+    const weekLabels = [];
+    const weekPresent = [];
+    const weekLate = [];
+    const weekAbsent = [];
+    const now = new Date();
+    for (let w = 7; w >= 0; w--) {
+      const weekStart = new Date(now);
+      weekStart.setDate(weekStart.getDate() - (w * 7) - weekStart.getDay());
+      const weekEnd = new Date(weekStart);
+      weekEnd.setDate(weekEnd.getDate() + 6);
+      const ws = weekStart.toISOString().split('T')[0];
+      const we = weekEnd.toISOString().split('T')[0];
+      const weekAtt = myAttendance.filter(a => {
+        const d = a.attendanceDate || a.date;
+        return d >= ws && d <= we;
+      });
+      weekLabels.push(weekStart.toLocaleDateString('en', { month: 'short', day: 'numeric' }));
+      weekPresent.push(weekAtt.filter(a => a.status === 'present').length);
+      weekLate.push(weekAtt.filter(a => a.status === 'late').length);
+      weekAbsent.push(0); // We don't track absences explicitly in records
+    }
+
+    // ──── PER-SUBJECT BREAKDOWN ────
+    const subjStats = {};
+    mySchedules.forEach(sch => {
+      const subId = sch.subjectId;
+      if (!subjStats[subId]) subjStats[subId] = { present: 0, late: 0, total: 0 };
+    });
+    myAttendance.forEach(a => {
+      const sch = scheduleMap[a.scheduleId];
+      if (sch && subjStats[sch.subjectId] !== undefined) {
+        subjStats[sch.subjectId].total++;
+        if (a.status === 'present') subjStats[sch.subjectId].present++;
+        if (a.status === 'late') subjStats[sch.subjectId].late++;
+      }
+    });
+
+    const subjectLabels = [];
+    const subjectRates = [];
+    const subjectColors = [];
+    Object.keys(subjStats).forEach(subId => {
+      const sub = subjectMap[subId];
+      const ss = subjStats[subId];
+      const rate = ss.total > 0 ? Math.round(((ss.present + ss.late) / ss.total) * 100) : 0;
+      subjectLabels.push(sub ? sub.subjectCode : 'Unknown');
+      subjectRates.push(rate);
+      subjectColors.push(rate >= 80 ? 'rgba(52,211,153,.7)' : (rate >= 60 ? 'rgba(251,191,36,.7)' : 'rgba(248,113,113,.7)'));
+    });
+
+    // ──── CHRONIC ABSENTEES ────
+    const studentAbsenceCount = {};
+    // Count total sessions each student should attend vs attended
+    myAttendance.forEach(a => {
+      if (!studentAbsenceCount[a.studentId]) studentAbsenceCount[a.studentId] = { present: 0, late: 0, total: 0 };
+      studentAbsenceCount[a.studentId].total++;
+      if (a.status === 'present') studentAbsenceCount[a.studentId].present++;
+      if (a.status === 'late') studentAbsenceCount[a.studentId].late++;
+    });
+
+    const absentees = Object.entries(studentAbsenceCount)
+      .map(([sid, data]) => {
+        const rate = data.total > 0 ? Math.round(((data.present + data.late) / data.total) * 100) : 0;
+        const st = studentMap[sid];
+        return { id: sid, name: st ? st.fullName : sid, studentNo: st ? st.studentNo : '', rate, total: data.total, present: data.present + data.late };
+      })
+      .filter(a => a.rate < 80)
+      .sort((a, b) => a.rate - b.rate)
+      .slice(0, 10);
+
+    const absenteeHtml = absentees.length > 0 ? absentees.map(a => `
+      <div class="absentee-row">
+        <div>
+          <div class="fw-bold" style="font-size:.9rem">${h(a.name)}</div>
+          <div class="small text-muted">${h(a.studentNo)} · ${a.present}/${a.total} sessions</div>
+        </div>
+        <span class="badge ${a.rate < 60 ? 'bg-danger' : 'bg-warning text-dark'}" style="font-size:.8rem">${a.rate}%</span>
+      </div>
+    `).join('') : '<div class="text-center text-muted py-3"><i class="bi bi-emoji-smile fs-3 d-block mb-2"></i>All students above 80% threshold!</div>';
+
+    // ──── RENDER ────
+    const content = document.querySelector('.kv-content');
+    if (content) {
+      content.innerHTML = `
+        <h4 class="mb-4"><i class="bi bi-graph-up me-2"></i>Analytics Dashboard</h4>
+
+        <!-- Overview Stats -->
+        <div class="row g-3 mb-4">
+          <div class="col-6 col-md-3"><div class="stat-box"><div class="val" style="color:var(--cyan)">${totalSessions}</div><div class="lbl">Total Sessions</div></div></div>
+          <div class="col-6 col-md-3"><div class="stat-box"><div class="val" style="color:var(--green)">${totalPresent}</div><div class="lbl">Present Records</div></div></div>
+          <div class="col-6 col-md-3"><div class="stat-box"><div class="val" style="color:var(--gold)">${totalLate}</div><div class="lbl">Late Records</div></div></div>
+          <div class="col-6 col-md-3"><div class="stat-box"><div class="val" style="color:${overallRate >= 80 ? 'var(--green)' : '#f87171'}">${overallRate}%</div><div class="lbl">Overall Rate</div></div></div>
+        </div>
+
+        <!-- Charts Row -->
+        <div class="row g-3 mb-4">
+          <div class="col-lg-8">
+            <div class="analytics-card h-100">
+              <div class="card-title"><i class="bi bi-bar-chart me-2" style="color:var(--cyan)"></i>Weekly Attendance Trend</div>
+              <canvas id="weeklyChart"></canvas>
+            </div>
+          </div>
+          <div class="col-lg-4">
+            <div class="analytics-card h-100">
+              <div class="card-title"><i class="bi bi-pie-chart me-2" style="color:var(--lavender)"></i>By Subject</div>
+              <canvas id="subjectChart"></canvas>
+            </div>
+          </div>
+        </div>
+
+        <!-- Chronic Absentees -->
+        <div class="row g-3">
+          <div class="col-12">
+            <div class="analytics-card">
+              <div class="card-title"><i class="bi bi-exclamation-triangle me-2" style="color:#f87171"></i>Students Below 80% Threshold</div>
+              <div style="max-height: 300px; overflow-y: auto;">
+                ${absenteeHtml}
+              </div>
+            </div>
+          </div>
+        </div>
+      `;
+
+      // ──── DRAW CHARTS ────
+      // Weekly Trend Chart
+      new Chart(document.getElementById('weeklyChart'), {
+        type: 'bar',
+        data: {
+          labels: weekLabels,
+          datasets: [
+            { label: 'Present', data: weekPresent, backgroundColor: 'rgba(52,211,153,.6)', borderRadius: 4 },
+            { label: 'Late', data: weekLate, backgroundColor: 'rgba(251,191,36,.6)', borderRadius: 4 }
+          ]
+        },
+        options: {
+          responsive: true, maintainAspectRatio: false,
+          plugins: { legend: { labels: { color: '#8899b3', font: { size: 11 } } } },
+          scales: {
+            x: { stacked: true, ticks: { color: '#667', font: { size: 10 } }, grid: { display: false } },
+            y: { stacked: true, beginAtZero: true, ticks: { color: '#667', font: { size: 10 } }, grid: { color: 'rgba(255,255,255,.04)' } }
+          }
+        }
+      });
+
+      // Subject Chart
+      if (subjectLabels.length > 0) {
+        new Chart(document.getElementById('subjectChart'), {
+          type: 'doughnut',
+          data: {
+            labels: subjectLabels,
+            datasets: [{ data: subjectRates, backgroundColor: subjectColors, borderWidth: 0 }]
+          },
+          options: {
+            responsive: true, maintainAspectRatio: false,
+            cutout: '60%',
+            plugins: {
+              legend: { position: 'bottom', labels: { color: '#8899b3', font: { size: 10 }, padding: 8 } },
+              tooltip: { callbacks: { label: (ctx) => `${ctx.label}: ${ctx.raw}%` } }
+            }
+          }
+        });
+      }
+    }
+  } catch(err) {
+    console.error('Analytics error:', err);
+    const content = document.querySelector('.kv-content');
+    if (content) content.innerHTML = `<div class="alert alert-danger"><i class="bi bi-exclamation-triangle me-2"></i>Error: ${err.message}</div>`;
+  }
+});
+</script>
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
+<script>
+  if ('serviceWorker' in navigator) { window.addEventListener('load', () => { navigator.serviceWorker.register('/sw.js').catch(() => {}); }); }
+</script>
+</body></html>

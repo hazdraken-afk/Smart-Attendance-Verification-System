@@ -1,0 +1,524 @@
+<!doctype html>
+<html lang="en" data-bs-theme="dark">
+  <head>
+    <link rel="manifest" href="/manifest.json">
+    <meta name="theme-color" content="#0f1117">
+    <link rel="apple-touch-icon" href="/assets/kv-logo.png">
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>KV Face Attendance — Smart Facial Recognition Attendance System</title>
+    <meta name="description" content="Next-generation attendance management powered by advanced facial recognition. Cloud-hosted, real-time, and secure.">
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Syne:wght@700;800&family=IBM+Plex+Mono:wght@400;500&family=DM+Sans:wght@400;500&display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.css" />
+    <style>
+      :root {
+        --bg: #0a0c10; --bg2: #0f1117;
+        --sky: #60a5fa; --sky2: #3b82f6;
+        --lavender: #a78bfa; --peach: #fb923c;
+        --gold: #fbbf24; --green: #34d399; --cyan: #22d3ee;
+        --text: #e8ecf4; --muted: rgba(200,210,230,.5);
+        --border: rgba(255,255,255,.06);
+        --font-h: "Syne", sans-serif; --font-m: "IBM Plex Mono", monospace; --font-b: "DM Sans", sans-serif;
+      }
+      *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+      html { scroll-behavior: smooth; }
+      body { min-height: 100vh; background: var(--bg); color: var(--text); font-family: var(--font-b); overflow-x: hidden; }
+
+      /* ── Animated Background ── */
+      .bg-grid {
+        position: fixed; inset: 0; z-index: 0; pointer-events: none;
+        background-image: linear-gradient(rgba(96,165,250,.03) 1px, transparent 1px), linear-gradient(90deg, rgba(96,165,250,.03) 1px, transparent 1px);
+        background-size: 60px 60px;
+        mask-image: radial-gradient(ellipse 70% 70% at 50% 40%, rgba(0,0,0,.6), transparent 80%);
+        animation: gridDrift 20s linear infinite;
+      }
+      @keyframes gridDrift { from { transform: translate(0,0); } to { transform: translate(60px, 60px); } }
+
+      .bg-orbs {
+        position: fixed; inset: 0; z-index: 0; pointer-events: none;
+        overflow: hidden;
+      }
+      .orb {
+        position: absolute; border-radius: 50%; filter: blur(80px); opacity: 0.15;
+        animation: orbFloat 12s ease-in-out infinite alternate;
+      }
+      .orb-1 { width: 500px; height: 500px; background: var(--sky); top: -10%; left: -5%; animation-delay: 0s; }
+      .orb-2 { width: 400px; height: 400px; background: var(--lavender); top: 30%; right: -10%; animation-delay: -4s; animation-duration: 15s; }
+      .orb-3 { width: 350px; height: 350px; background: var(--peach); bottom: -5%; left: 30%; animation-delay: -8s; animation-duration: 18s; }
+      @keyframes orbFloat {
+        0% { transform: translate(0, 0) scale(1); }
+        33% { transform: translate(30px, -20px) scale(1.05); }
+        66% { transform: translate(-20px, 15px) scale(0.95); }
+        100% { transform: translate(15px, -30px) scale(1.02); }
+      }
+
+      .page { position: relative; z-index: 1; }
+
+      /* ── Navbar ── */
+      .nav-bar {
+        position: fixed; top: 0; left: 0; right: 0; z-index: 1000;
+        display: flex; align-items: center; justify-content: space-between;
+        padding: 0.8rem 2rem;
+        background: rgba(10, 12, 16, 0.6);
+        backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px);
+        border-bottom: 1px solid var(--border);
+        transition: all 0.3s ease;
+      }
+      .nav-bar.scrolled {
+        background: rgba(10, 12, 16, 0.9);
+        box-shadow: 0 4px 30px rgba(0,0,0,0.3);
+      }
+      .nav-logo { display: flex; align-items: center; gap: 0.75rem; text-decoration: none; color: var(--text); }
+      .nav-logo-icon {
+        width: 46px; height: 46px; border-radius: 12px; overflow: hidden;
+        background: #fff; display: grid; place-items: center;
+        border: 1px solid rgba(255,255,255,.1);
+        transition: transform 0.3s ease;
+      }
+      .nav-logo:hover .nav-logo-icon { transform: rotate(-5deg) scale(1.05); }
+      .nav-logo-icon img { width: 100%; height: 100%; object-fit: contain; }
+      .nav-logo-name { font-family: var(--font-h); font-weight: 800; font-size: 1.1rem; color: #fff; }
+      .nav-acts { display: flex; gap: 0.5rem; align-items: center; }
+      .nav-acts a {
+        font-size: 0.82rem; color: var(--muted); text-decoration: none; font-family: var(--font-m);
+        padding: 0.45rem 1.1rem; border-radius: 8px; transition: all 0.25s;
+        border: 1px solid transparent;
+      }
+      .nav-acts a:hover { color: var(--sky); border-color: rgba(96,165,250,.2); }
+      .nav-acts .cta {
+        background: linear-gradient(135deg, var(--sky), var(--lavender));
+        color: #0a0c10; border: none; font-weight: 700;
+        box-shadow: 0 4px 20px rgba(96,165,250,.25);
+      }
+      .nav-acts .cta:hover {
+        box-shadow: 0 6px 30px rgba(96,165,250,.4);
+        transform: translateY(-2px);
+      }
+
+      /* ── Hero ── */
+      .hero {
+        min-height: 100vh; display: flex; flex-direction: column;
+        align-items: center; justify-content: center; text-align: center;
+        padding: 8rem 2rem 4rem; position: relative;
+      }
+      .hero-badge {
+        display: inline-flex; align-items: center; gap: 0.5rem;
+        font-family: var(--font-m); font-size: 0.78rem; font-weight: 500;
+        border: 1px solid rgba(96,165,250,.15); border-radius: 24px;
+        padding: 0.35rem 1.2rem; color: var(--sky); margin-bottom: 2rem;
+        background: rgba(96,165,250,.05);
+        animation: fadeSlideUp 0.8s cubic-bezier(0.16, 1, 0.3, 1) both;
+      }
+      .hero-badge .pulse-dot {
+        width: 8px; height: 8px; border-radius: 50%; background: var(--green);
+        animation: pulseDot 2s ease-in-out infinite;
+      }
+      @keyframes pulseDot { 0%,100% { opacity: 1; transform: scale(1); } 50% { opacity: 0.5; transform: scale(0.7); } }
+
+      .hero h1 {
+        font-family: var(--font-h); font-weight: 800;
+        font-size: clamp(2.8rem, 7vw, 5rem); line-height: 1.08;
+        margin-bottom: 1.5rem; letter-spacing: -0.03em;
+        animation: fadeSlideUp 0.8s cubic-bezier(0.16, 1, 0.3, 1) 0.1s both;
+      }
+      .hero h1 .gradient {
+        background: linear-gradient(135deg, var(--sky), var(--lavender), var(--peach));
+        background-size: 200% 200%;
+        -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+        background-clip: text;
+        animation: gradientShift 6s ease infinite;
+      }
+      @keyframes gradientShift {
+        0% { background-position: 0% 50%; }
+        50% { background-position: 100% 50%; }
+        100% { background-position: 0% 50%; }
+      }
+
+      .hero p {
+        max-width: 580px; color: var(--muted); line-height: 1.7;
+        font-size: 1.05rem; margin-bottom: 2.5rem;
+        animation: fadeSlideUp 0.8s cubic-bezier(0.16, 1, 0.3, 1) 0.2s both;
+      }
+      .hero-actions {
+        display: flex; gap: 1rem; align-items: center; flex-wrap: wrap; justify-content: center;
+        animation: fadeSlideUp 0.8s cubic-bezier(0.16, 1, 0.3, 1) 0.3s both;
+      }
+      .btn-hero {
+        display: inline-flex; align-items: center; gap: 0.6rem;
+        padding: 0.9rem 2rem; border-radius: 12px; font-size: 0.95rem;
+        font-weight: 700; font-family: var(--font-h); text-decoration: none;
+        transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+        position: relative; overflow: hidden;
+      }
+      .btn-hero-primary {
+        background: linear-gradient(135deg, var(--sky), var(--lavender));
+        color: #0a0c10; box-shadow: 0 4px 20px rgba(96,165,250,.3);
+      }
+      .btn-hero-primary:hover {
+        box-shadow: 0 8px 40px rgba(96,165,250,.5);
+        transform: translateY(-3px) scale(1.02);
+        color: #0a0c10;
+      }
+      .btn-hero-ghost {
+        color: var(--text); border: 1px solid rgba(255,255,255,.12);
+        background: rgba(255,255,255,.03);
+      }
+      .btn-hero-ghost:hover {
+        border-color: rgba(96,165,250,.3); color: var(--sky);
+        background: rgba(96,165,250,.05);
+        transform: translateY(-2px);
+      }
+
+      @keyframes fadeSlideUp {
+        from { opacity: 0; transform: translateY(30px); }
+        to { opacity: 1; transform: translateY(0); }
+      }
+
+      /* ── Floating Icons around Hero ── */
+      .floating-icons { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+      .float-icon {
+        position: absolute; font-size: 1.8rem; opacity: 0.06;
+        animation: floatIcon 12s ease-in-out infinite;
+      }
+      .float-icon:nth-child(1) { top: 15%; left: 8%; animation-delay: 0s; color: var(--sky); }
+      .float-icon:nth-child(2) { top: 25%; right: 12%; animation-delay: -3s; color: var(--lavender); }
+      .float-icon:nth-child(3) { bottom: 30%; left: 15%; animation-delay: -6s; color: var(--green); }
+      .float-icon:nth-child(4) { bottom: 20%; right: 8%; animation-delay: -9s; color: var(--peach); }
+      .float-icon:nth-child(5) { top: 40%; left: 5%; animation-delay: -2s; color: var(--gold); }
+      .float-icon:nth-child(6) { top: 55%; right: 6%; animation-delay: -7s; color: var(--cyan); }
+      @keyframes floatIcon {
+        0%, 100% { transform: translateY(0) rotate(0deg); }
+        50% { transform: translateY(-25px) rotate(10deg); }
+      }
+
+      /* ── Stats Section ── */
+      .stats-section {
+        padding: 4rem 2rem;
+        background: rgba(15,17,23,.5);
+        border-top: 1px solid var(--border);
+        border-bottom: 1px solid var(--border);
+      }
+      .stats-grid {
+        display: grid; grid-template-columns: repeat(4, 1fr);
+        gap: 2rem; max-width: 900px; margin: 0 auto; text-align: center;
+      }
+      .stat-item { opacity: 0; animation: fadeSlideUp 0.6s cubic-bezier(0.16,1,0.3,1) both; }
+      .stat-item:nth-child(1) { animation-delay: 0.1s; }
+      .stat-item:nth-child(2) { animation-delay: 0.2s; }
+      .stat-item:nth-child(3) { animation-delay: 0.3s; }
+      .stat-item:nth-child(4) { animation-delay: 0.4s; }
+      .stat-number {
+        font-family: var(--font-h); font-weight: 800; font-size: 2.2rem;
+        margin-bottom: 0.3rem;
+      }
+      .stat-label {
+        font-family: var(--font-m); font-size: 0.75rem; color: var(--muted);
+        text-transform: uppercase; letter-spacing: 0.1em;
+      }
+
+      /* ── Features ── */
+      .features-section {
+        padding: 5rem 2rem; max-width: 1200px; margin: 0 auto;
+      }
+      .section-header {
+        text-align: center; margin-bottom: 3.5rem;
+      }
+      .section-header .label {
+        font-family: var(--font-m); font-size: 0.75rem; color: var(--sky);
+        text-transform: uppercase; letter-spacing: 0.15em; margin-bottom: 0.75rem;
+      }
+      .section-header h2 {
+        font-family: var(--font-h); font-weight: 800;
+        font-size: clamp(1.8rem, 4vw, 2.5rem); letter-spacing: -0.02em;
+      }
+      .features-grid {
+        display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+        gap: 1.5rem;
+      }
+      .feat-card {
+        background: rgba(15,17,23,.6);
+        border: 1px solid var(--border);
+        border-radius: 16px; padding: 2rem; position: relative; overflow: hidden;
+        backdrop-filter: blur(10px);
+        transition: transform 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+        opacity: 0; transform: translateY(30px);
+        transform-style: preserve-3d;
+        perspective: 1000px;
+        box-shadow: 0 10px 30px -10px rgba(0,0,0,0.8), 0 0 20px rgba(96,165,250,0.02);
+      }
+      .feat-card.visible {
+        opacity: 1; transform: translateY(0);
+      }
+      .feat-card::before {
+        content: ""; position: absolute; inset: 0; border-radius: 16px;
+        background: radial-gradient(circle at var(--mx, 50%) var(--my, 50%), rgba(96,165,250,.08), transparent 60%);
+        opacity: 0; transition: opacity 0.4s; pointer-events: none;
+      }
+      .feat-card:hover::before { opacity: 1; }
+      .feat-card:hover {
+        border-color: rgba(96,165,250,.3);
+        transform: translateY(-5px) scale(1.02);
+        box-shadow: 0 20px 40px rgba(0,0,0,0.9), 0 0 30px rgba(96,165,250,0.1);
+      }
+      .feat-icon {
+        width: 48px; height: 48px; border-radius: 12px; display: grid;
+        place-items: center; font-size: 1.2rem; margin-bottom: 1.2rem;
+        transition: transform 0.3s;
+        transform: translateZ(30px);
+      }
+      .feat-card:hover .feat-icon { transform: translateZ(50px) scale(1.1) rotate(5deg); }
+      .feat-card h3 {
+        font-family: var(--font-h); font-weight: 700; font-size: 1.1rem;
+        margin-bottom: 0.6rem; color: var(--text);
+        transform: translateZ(20px);
+      }
+      .feat-card p { font-size: 0.88rem; color: var(--muted); line-height: 1.6; margin: 0; transform: translateZ(10px); }
+
+      /* ── Tech Stack ── */
+      .tech-section {
+        padding: 4rem 2rem; text-align: center;
+        border-top: 1px solid var(--border);
+      }
+      .tech-badges {
+        display: flex; gap: 0.8rem; justify-content: center; flex-wrap: wrap;
+        max-width: 700px; margin: 2rem auto 0;
+      }
+      .tech-badge {
+        display: inline-flex; align-items: center; gap: 0.5rem;
+        padding: 0.5rem 1rem; border-radius: 10px;
+        background: rgba(255,255,255,.03); border: 1px solid var(--border);
+        font-family: var(--font-m); font-size: 0.8rem; color: var(--muted);
+        transition: all 0.3s;
+      }
+      .tech-badge:hover {
+        border-color: rgba(96,165,250,.2); color: var(--sky);
+        background: rgba(96,165,250,.05);
+        transform: translateY(-2px);
+        box-shadow: 0 4px 15px rgba(96,165,250,.1);
+      }
+      .tech-badge i { font-size: 1rem; }
+
+      /* ── CTA Section ── */
+      .cta-section {
+        padding: 6rem 2rem; text-align: center; position: relative;
+      }
+      .cta-section::before {
+        content: ""; position: absolute; inset: 0; pointer-events: none;
+        background: radial-gradient(ellipse 60% 60% at 50% 50%, rgba(96,165,250,.06), transparent);
+      }
+      .cta-section h2 {
+        font-family: var(--font-h); font-weight: 800;
+        font-size: clamp(2rem, 4vw, 2.8rem); margin-bottom: 1rem;
+      }
+      .cta-section p { color: var(--muted); max-width: 500px; margin: 0 auto 2rem; font-size: 1rem; }
+
+      /* ── Footer ── */
+      .page-footer {
+        text-align: center; padding: 2rem; border-top: 1px solid var(--border);
+        font-family: var(--font-m); font-size: 0.75rem; color: var(--muted);
+        background: rgba(0,0,0,.3);
+      }
+      .creator {
+        font-family: var(--font-h); font-weight: 800; font-size: 0.85rem;
+        background: linear-gradient(135deg, var(--peach), var(--gold));
+        -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text;
+      }
+
+      /* ── Responsive ── */
+      @media(max-width:768px) {
+        .nav-bar { padding: 0.6rem 1rem; }
+        .nav-logo-icon { width: 38px; height: 38px; }
+        .nav-logo-name { font-size: 0.9rem; }
+        .hero { padding: 7rem 1.5rem 3rem; }
+        .stats-grid { grid-template-columns: repeat(2, 1fr); gap: 1.5rem; }
+        .features-grid { grid-template-columns: 1fr; }
+        .hero-actions { flex-direction: column; gap: 0.75rem; }
+        .btn-hero { width: 100%; justify-content: center; }
+      }
+    </style>
+  </head>
+  <body>
+    <!-- Animated Background -->
+    <div class="bg-grid"></div>
+    <div class="bg-orbs">
+      <div class="orb orb-1"></div>
+      <div class="orb orb-2"></div>
+      <div class="orb orb-3"></div>
+    </div>
+
+    <div class="page">
+      <!-- Navbar -->
+      <nav class="nav-bar" id="navbar">
+        <a href="/index.html" class="nav-logo">
+          <div class="nav-logo-icon"><img src="/assets/kv-logo.png" alt="KV Logo"></div>
+          <span class="nav-logo-name">KV Attendance</span>
+        </a>
+        <div class="nav-acts">
+          <a href="/login.html">Log In</a>
+          <a href="/login.html" class="cta">Get Started <i class="bi bi-arrow-right"></i></a>
+        </div>
+      </nav>
+
+      <!-- Hero -->
+      <section class="hero">
+        <div class="floating-icons">
+          <i class="bi bi-person-bounding-box float-icon"></i>
+          <i class="bi bi-shield-lock float-icon"></i>
+          <i class="bi bi-cloud-check float-icon"></i>
+          <i class="bi bi-graph-up-arrow float-icon"></i>
+          <i class="bi bi-camera-video float-icon"></i>
+          <i class="bi bi-cpu float-icon"></i>
+        </div>
+
+        <div class="hero-badge"><span class="pulse-dot"></span> Smart Attendance System</div>
+        <h1>Attendance Made<br><span class="gradient">Effortless & Secure</span></h1>
+        <p>A next-generation attendance platform for educational institutions — powered by real-time facial recognition, cloud-synced data, and intelligent analytics.</p>
+        <div class="hero-actions">
+          <a href="/login.html" class="btn-hero btn-hero-primary"><i class="bi bi-rocket-takeoff"></i> Launch Dashboard</a>
+          <a href="#features" class="btn-hero btn-hero-ghost"><i class="bi bi-play-circle"></i> Explore Features</a>
+        </div>
+      </section>
+
+      <!-- Stats -->
+      <section class="stats-section" id="stats">
+        <div class="stats-grid">
+          <div class="stat-item">
+            <div class="stat-number" style="color:var(--sky)"><i class="bi bi-cpu me-1"></i>Core</div>
+            <div class="stat-label">Face Recognition</div>
+          </div>
+          <div class="stat-item">
+            <div class="stat-number" style="color:var(--green)"><i class="bi bi-lightning me-1"></i>Real-Time</div>
+            <div class="stat-label">Cloud Sync</div>
+          </div>
+          <div class="stat-item">
+            <div class="stat-number" style="color:var(--lavender)"><i class="bi bi-shield-check me-1"></i>Secure</div>
+            <div class="stat-label">Authentication</div>
+          </div>
+          <div class="stat-item">
+            <div class="stat-number" style="color:var(--gold)"><i class="bi bi-phone me-1"></i>PWA</div>
+            <div class="stat-label">Mobile Ready</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Features -->
+      <section class="features-section" id="features">
+        <div class="section-header">
+          <div class="label">Capabilities</div>
+          <h2>Everything You Need</h2>
+        </div>
+        <div class="features-grid">
+          <div class="feat-card">
+            <div class="feat-icon" style="background:rgba(96,165,250,.1);color:var(--sky)"><i class="bi bi-person-bounding-box"></i></div>
+            <h3>Smart Face Recognition</h3>
+            <p>Identify students automatically using deep learning — fast, accurate, and completely contactless attendance.</p>
+          </div>
+          <div class="feat-card">
+            <div class="feat-icon" style="background:rgba(52,211,153,.1);color:var(--green)"><i class="bi bi-cloud-arrow-up"></i></div>
+            <h3>Cloud-First Architecture</h3>
+            <p>All data synced in real-time via Supabase. Access attendance records from anywhere, on any device.</p>
+          </div>
+          <div class="feat-card">
+            <div class="feat-icon" style="background:rgba(167,139,250,.1);color:var(--lavender)"><i class="bi bi-bar-chart-line"></i></div>
+            <h3>Smart Analytics</h3>
+            <p>At-risk student alerts, attendance trends, and exportable reports — insights that drive action.</p>
+          </div>
+          <div class="feat-card">
+            <div class="feat-icon" style="background:rgba(251,191,36,.1);color:var(--gold)"><i class="bi bi-shield-lock"></i></div>
+            <h3>Role-Based Security</h3>
+            <p>Separate dashboards for Admin, Lecturer, and Student with Supabase Auth and Row Level Security.</p>
+          </div>
+          <div class="feat-card">
+            <div class="feat-icon" style="background:rgba(244,114,182,.1);color:#f472b6"><i class="bi bi-phone"></i></div>
+            <h3>Progressive Web App</h3>
+            <p>Install on any device as a native app. Works offline with background sync when reconnected.</p>
+          </div>
+          <div class="feat-card">
+            <div class="feat-icon" style="background:rgba(34,211,238,.1);color:var(--cyan)"><i class="bi bi-calendar3"></i></div>
+            <h3>Schedule Management</h3>
+            <p>Create timetables, assign lecturers to courses, manage semesters — all from one admin panel.</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- Tech Stack -->
+      <section class="tech-section">
+        <div class="section-header">
+          <div class="label">Built With</div>
+          <h2>Modern Tech Stack</h2>
+        </div>
+        <div class="tech-badges">
+          <div class="tech-badge"><i class="bi bi-database"></i> Supabase</div>
+          <div class="tech-badge"><i class="bi bi-gpu-card"></i> TensorFlow.js</div>
+          <div class="tech-badge"><i class="bi bi-person-bounding-box"></i> face-api.js</div>
+          <div class="tech-badge"><i class="bi bi-filetype-js"></i> Vanilla JS</div>
+          <div class="tech-badge"><i class="bi bi-bootstrap"></i> Bootstrap 5</div>
+          <div class="tech-badge"><i class="bi bi-cloud"></i> PostgreSQL</div>
+          <div class="tech-badge"><i class="bi bi-shield-lock"></i> Supabase Auth</div>
+          <div class="tech-badge"><i class="bi bi-hdd-rack"></i> Cloud Hosting</div>
+        </div>
+      </section>
+
+      <!-- CTA -->
+      <section class="cta-section">
+        <h2>Ready to Transform<br>Your Attendance?</h2>
+        <p>Get started in seconds. No credit card required. Fully cloud-hosted and ready to deploy.</p>
+        <a href="/login.html" class="btn-hero btn-hero-primary" style="display:inline-flex"><i class="bi bi-rocket-takeoff"></i> Get Started Now</a>
+      </section>
+
+      <!-- Footer -->
+      <footer class="page-footer">
+        KV Face Attendance &copy; 2026 &middot; Supabase + face-api.js &middot; Created by <strong class="creator">Hamiz</strong>
+      </footer>
+    </div>
+
+    <script>
+      // Navbar scroll effect
+      const nav = document.getElementById('navbar');
+      window.addEventListener('scroll', () => {
+        nav.classList.toggle('scrolled', window.scrollY > 50);
+      });
+
+      // Intersection Observer for feature cards & stat items
+      const observer = new IntersectionObserver((entries) => {
+        entries.forEach((entry, i) => {
+          if (entry.isIntersecting) {
+            setTimeout(() => entry.target.classList.add('visible'), i * 100);
+            observer.unobserve(entry.target);
+          }
+        });
+      }, { threshold: 0.15, rootMargin: '0px 0px -50px 0px' });
+
+      document.querySelectorAll('.feat-card').forEach(card => observer.observe(card));
+
+      // 3D Glass Card mouse follow & tilt
+      document.querySelectorAll('.feat-card').forEach(card => {
+        card.addEventListener('mousemove', (e) => {
+          const rect = card.getBoundingClientRect();
+          const x = e.clientX - rect.left;
+          const y = e.clientY - rect.top;
+          card.style.setProperty('--mx', (x / rect.width * 100) + '%');
+          card.style.setProperty('--my', (y / rect.height * 100) + '%');
+
+          const centerX = rect.width / 2;
+          const centerY = rect.height / 2;
+          const rotateX = ((y - centerY) / centerY) * -8;
+          const rotateY = ((x - centerX) / centerX) * 8;
+          
+          card.style.transform = `perspective(1000px) rotateX(${rotateX}deg) rotateY(${rotateY}deg) scale3d(1.02, 1.02, 1.02)`;
+          card.style.transition = 'transform 0.1s ease-out';
+        });
+
+        card.addEventListener('mouseleave', () => {
+          card.style.transform = `perspective(1000px) rotateX(0deg) rotateY(0deg) scale3d(1, 1, 1)`;
+          card.style.transition = 'transform 0.5s cubic-bezier(0.175, 0.885, 0.32, 1.275)';
+        });
+      });
+
+      // Service Worker
+      if ('serviceWorker' in navigator) { window.addEventListener('load', () => { navigator.serviceWorker.register('/sw.js').catch(() => {}); }); }
+    </script>
+  </body>
+</html>

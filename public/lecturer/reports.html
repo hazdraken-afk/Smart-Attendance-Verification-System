@@ -1,0 +1,116 @@
+﻿<!DOCTYPE html><html lang="en" data-bs-theme="dark"><head>
+    <link rel="manifest" href="/manifest.json">
+    <meta name="theme-color" content="#0f1117">
+    <link rel="apple-touch-icon" href="/assets/kv-logo.png">
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Report | KV Face Attendance</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@600;700;800&family=IBM+Plex+Mono:wght@400;500&family=DM+Sans:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.5.31/jspdf.plugin.autotable.min.js"></script>
+<link rel="stylesheet" href="/css/style.css?v=3">
+</head><body>
+<div id="app"><div style="display:flex;align-items:center;justify-content:center;min-height:100vh"><div class="spinner-border text-info"></div></div></div>
+<script type="module">
+import { requireRole } from '/js/auth.js';
+import { renderLayout, h } from '/js/ui.js';
+import { getSchedulesByLecturer, getAttendanceBySchedules, getStudents, getClasses, getSubjects, todayStr } from '/js/db.js';
+
+requireRole('lecturer', async (user) => {
+  try {
+    const [schedules, students, classes, subjects] = await Promise.all([
+      getSchedulesByLecturer(user.id), getStudents(), getClasses(), getSubjects()
+    ]);
+    const myScheduleIds = schedules.map(s=>s.id);
+    const myAtt = await getAttendanceBySchedules(myScheduleIds);
+    
+    const present = myAtt.filter(a=>a.status==='present').length;
+    const late = myAtt.filter(a=>a.status==='late').length;
+
+    renderLayout(user, 'Report', `
+      <h4 class="mb-3"><i class="bi bi-bar-chart-line me-2"></i>Report Attendance</h4>
+      <div class="row g-3 mb-4">
+        <div class="col-md-4"><div class="card stat-card"><div class="card-body py-3 text-center"><h3 class="text-info">${myAtt.length}</h3><small class="text-muted">Total Records</small></div></div></div>
+        <div class="col-md-4"><div class="card stat-card"><div class="card-body py-3 text-center"><h3 class="text-success">${present}</h3><small class="text-muted">Present</small></div></div></div>
+        <div class="col-md-4"><div class="card stat-card"><div class="card-body py-3 text-center"><h3 class="text-warning">${late}</h3><small class="text-muted">Late</small></div></div></div>
+      </div>
+      <div class="card"><div class="card-header bg-primary"><i class="bi bi-list-check me-2"></i>Recent Records</div>
+        <div class="card-body p-0"><div class="table-responsive"><table class="table table-hover mb-0"><thead><tr><th>Date</th><th>Student</th><th>Course</th><th>Subject</th><th>Time</th><th>Status</th><th>Remarks</th></tr></thead>
+        <tbody>
+          ${myAtt.slice(0,50).map(a => {
+            const stu = students.find(s=>s.id===a.studentId);
+            const sch = schedules.find(s=>s.id===a.scheduleId);
+            const cls = sch?classes.find(c=>c.id===sch.classId):null;
+            const sub = sch?subjects.find(s=>s.id===sch.subjectId):null;
+            return `<tr><td>${a.attendanceDate}</td><td>${stu?h(stu.fullName):'-'}</td>
+              <td><span class="badge bg-primary">${cls?h(cls.className):'-'}</span></td><td>${sub?h(sub.subjectCode):'-'}</td>
+              <td>${a.timeIn||'-'}</td><td>${a.status==='present'?'<span class="badge bg-success">Present</span>':'<span class="badge bg-warning">Late</span>'}</td><td><small class="text-muted">${h(a.remarks||'-')}</small></td></tr>`;
+          }).join('')}
+          ${!myAtt.length ? '<tr><td colspan="6" class="text-center text-muted py-3">No records</td></tr>' : ''}
+        </tbody></table></div>
+      </div>
+      <div class="text-end mt-3">
+        <button class="btn btn-danger me-2" id="exportPdfBtn"><i class="bi bi-file-earmark-pdf me-1"></i>Export PDF</button>
+        <button class="btn btn-success" id="exportBtn"><i class="bi bi-file-earmark-excel me-1"></i>Export CSV</button>
+      </div>
+    `);
+
+    document.getElementById('exportBtn')?.addEventListener('click', () => {
+      let csv = 'Date,Student,StudentID,Course,Subject,Time,Status,Remarks\n';
+      myAtt.forEach(a => {
+        const stu = students.find(s=>s.id===a.studentId);
+        const sch = schedules.find(s=>s.id===a.scheduleId);
+        const cls = sch?classes.find(c=>c.id===sch.classId):null;
+        const sub = sch?subjects.find(s=>s.id===sch.subjectId):null;
+        csv += [a.attendanceDate, stu?stu.fullName:'-', stu?stu.studentNo:'-', cls?cls.className:'-', sub?sub.subjectCode:'-', a.timeIn||'-', a.status||'-', (a.remarks||'-').replace(/,/g, ' ')].join(',')+'\n';
+      });
+      const blob = new Blob([csv],{type:'text/csv'});
+      const link = document.createElement('a'); link.href = URL.createObjectURL(blob); link.download='attendance.csv'; link.click();
+    });
+
+    document.getElementById('exportPdfBtn')?.addEventListener('click', () => {
+      const { jsPDF } = window.jspdf;
+      const doc = new jsPDF();
+      doc.text("Attendance Report (Lecturer)", 14, 15);
+      
+      const tableColumn = ["Date", "Student", "StudentID", "Course", "Subject", "Time", "Status", "Remarks"];
+      const tableRows = [];
+
+      myAtt.forEach(a => {
+        const stu = students.find(s=>s.id===a.studentId);
+        const sch = schedules.find(s=>s.id===a.scheduleId);
+        const cls = sch ? classes.find(c=>c.id===sch.classId) : null;
+        const sub = sch ? subjects.find(s=>s.id===sch.subjectId) : null;
+        const rowData = [
+          a.attendanceDate,
+          stu ? stu.fullName : '-',
+          stu ? stu.studentNo : '-',
+          cls ? cls.className : '-',
+          sub ? sub.subjectCode : '-',
+          a.timeIn || '-',
+          a.status || '-',
+          a.remarks || '-'
+        ];
+        tableRows.push(rowData);
+      });
+
+      doc.autoTable({
+        head: [tableColumn],
+        body: tableRows,
+        startY: 20,
+      });
+      doc.save('attendance_report_lecturer.pdf');
+    });
+  } catch (err) {
+    console.error('Reports error:', err);
+  }
+});
+</script>
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
+
+<script>
+  if ('serviceWorker' in navigator) { window.addEventListener('load', () => { navigator.serviceWorker.register('/sw.js').catch(() => {}); }); }
+</script>
+</body></html>

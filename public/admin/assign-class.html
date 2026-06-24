@@ -1,0 +1,139 @@
+﻿<!DOCTYPE html><html lang="en" data-bs-theme="dark"><head>
+    <link rel="manifest" href="/manifest.json">
+    <meta name="theme-color" content="#0f1117">
+    <link rel="apple-touch-icon" href="/assets/kv-logo.png">
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Course Assignments | KV Face Attendance</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@600;700;800&family=IBM+Plex+Mono:wght@400;500&family=DM+Sans:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.css">
+<link rel="stylesheet" href="/css/style.css?v=3">
+</head><body>
+<div id="app"><div style="display:flex;align-items:center;justify-content:center;min-height:100vh"><div class="spinner-border text-info"></div></div></div>
+<script type="module">
+import { requireRole } from '/js/auth.js';
+import { renderLayout, showFlash, h } from '/js/ui.js';
+import { getAllLecturerClasses, assignLecturerClass, removeLecturerClass, getClasses, getLecturers, SEMESTERS } from '/js/db.js';
+
+requireRole('admin', async (user) => {
+  const [assignments, classes, lecturers] = await Promise.all([getAllLecturerClasses(), getClasses(), getLecturers()]);
+  render(user, assignments, classes, lecturers);
+});
+
+function render(user, assignments, classes, lecturers) {
+  renderLayout(user, 'Course Assignments', `
+    <div class="d-flex justify-content-between align-items-center mb-3">
+      <h4 class="mb-0"><i class="bi bi-diagram-3 me-2"></i>Course Assignments Lecturer</h4>
+      <button class="btn btn-primary btn-sm" id="addBtn"><i class="bi bi-plus-circle me-1"></i>Add</button>
+    </div>
+    <div class="card"><div class="card-body p-0">
+      <table class="table table-hover mb-0"><thead><tr><th>#</th><th>Lecturer</th><th>Course</th><th>Semester</th><th class="text-end">Actions</th></tr></thead>
+      <tbody id="tableBody">
+        ${assignments.map((a,i) => {
+          const lec = lecturers.find(l=>l.id===a.lecturerId);
+          const cls = classes.find(c=>c.id===a.classId);
+          return `<tr><td>${i+1}</td><td>${lec?h(lec.name):'-'}</td><td><span class="badge bg-primary">${cls?h(cls.className):'-'}</span></td><td><span class="badge bg-info text-dark">${h(a.semester||'-')}</span></td>
+            <td class="text-end"><button class="btn btn-danger btn-sm delBtn" data-id="${a.id}"><i class="bi bi-trash"></i></button></td></tr>`;
+        }).join('')}
+        ${!assignments.length ? '<tr><td colspan="5" class="text-center text-muted py-3">None tugasan</td></tr>' : ''}
+      </tbody></table>
+    </div></div>
+    <div class="modal fade" id="modal" tabindex="-1"><div class="modal-dialog"><div class="modal-content">
+      <div class="modal-header bg-primary"><h5 class="modal-title">Tugaskan Course</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+      <div class="modal-body">
+        <div class="mb-3"><label class="form-label">Lecturer</label><select class="form-select" id="lecturerId" required>
+          <option value="">Select...</option>${lecturers.map(l=>`<option value="${l.id}">${h(l.name)}</option>`).join('')}
+        </select></div>
+        <div class="mb-3"><label class="form-label">Course</label>
+          <div class="border rounded p-2" style="max-height: 150px; overflow-y: auto;">
+            ${classes.map(c=>`
+              <div class="form-check form-check-inline">
+                <input class="form-check-input course-checkbox" type="checkbox" value="${c.id}" id="course_${c.id}">
+                <label class="form-check-label" for="course_${c.id}">${h(c.className)}</label>
+              </div>
+            `).join('')}
+          </div>
+        </div>
+        <div class="mb-3"><label class="form-label">Semester</label>
+          <div class="border rounded p-2" style="max-height: 150px; overflow-y: auto;">
+            ${SEMESTERS.map(sem=>`
+              <div class="form-check form-check-inline">
+                <input class="form-check-input semester-checkbox" type="checkbox" value="${sem}" id="sem_${sem.replace(/\s+/g,'_')}">
+                <label class="form-check-label" for="sem_${sem.replace(/\s+/g,'_')}">${h(sem)}</label>
+              </div>
+            `).join('')}
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer"><button class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button><button class="btn btn-primary" id="saveBtn">Save</button></div>
+    </div></div></div>
+  `);
+  const modal = new bootstrap.Modal(document.getElementById('modal'));
+  const tableBody = document.getElementById('tableBody');
+  document.getElementById('addBtn').onclick = () => modal.show();
+
+  function renderRows(assgns) {
+    return assgns.map((a,i) => {
+      const lec = lecturers.find(l=>l.id===a.lecturerId);
+      const cls = classes.find(c=>c.id===a.classId);
+      return `<tr><td>${i+1}</td><td>${lec?h(lec.name):'-'}</td><td><span class="badge bg-primary">${cls?h(cls.className):'-'}</span></td><td><span class="badge bg-info text-dark">${h(a.semester||'-')}</span></td>
+        <td class="text-end"><button class="btn btn-danger btn-sm delBtn" data-id="${a.id}"><i class="bi bi-trash"></i></button></td></tr>`;
+    }).join('') || '<tr><td colspan="5" class="text-center text-muted py-3">None tugasan</td></tr>';
+  }
+
+  function attachListeners() {
+    document.querySelectorAll('.delBtn').forEach(b => b.onclick = async () => {
+      if(!confirm('Delete tugasan ini?')) return;
+      try {
+        await removeLecturerClass(b.dataset.id);
+        showFlash('success', 'Assignment deleted.');
+        b.closest('tr').remove();
+        if(tableBody.children.length===0) tableBody.innerHTML='<tr><td colspan="5" class="text-center text-muted py-3">None tugasan</td></tr>';
+        else Array.from(tableBody.children).forEach((tr,i)=>tr.cells[0].textContent=i+1);
+      } catch(e) { showFlash('error', 'Failed: '+e.message); }
+    });
+  }
+
+  document.getElementById('saveBtn').onclick = async () => {
+    const lid=document.getElementById('lecturerId').value;
+    const checkedBoxes = document.querySelectorAll('.course-checkbox:checked');
+    const selectedClassIds = Array.from(checkedBoxes).map(cb => cb.value);
+    
+    const semesterBoxes = document.querySelectorAll('.semester-checkbox:checked');
+    const selectedSemesters = Array.from(semesterBoxes).map(cb => cb.value);
+    
+    if(!lid || selectedClassIds.length === 0 || selectedSemesters.length === 0) return alert('Please select a lecturer, at least one course, and at least one semester.');
+    try {
+      document.getElementById('saveBtn').disabled = true;
+      document.getElementById('saveBtn').innerHTML = '<span class="spinner-border spinner-border-sm"></span>';
+      
+      // Assign all selected courses and semesters
+      await Promise.all(selectedClassIds.flatMap(cid => 
+        selectedSemesters.map(sem => 
+          assignLecturerClass(lid, cid, sem).catch(e => {
+            if(e.message !== 'Already assigned.') throw e; 
+          })
+        )
+      ));
+      
+      modal.hide();
+      showFlash('success', 'Assignments added successfully.');
+      const newAssignments = await getAllLecturerClasses();
+      tableBody.innerHTML = renderRows(newAssignments);
+      attachListeners();
+    } catch(e) { showFlash('error', 'Failed: '+e.message); }
+    finally {
+      document.getElementById('saveBtn').disabled = false;
+      document.getElementById('saveBtn').innerText = 'Save';
+    }
+  };
+  attachListeners();
+}
+</script>
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
+
+<script>
+  if ('serviceWorker' in navigator) { window.addEventListener('load', () => { navigator.serviceWorker.register('/sw.js').catch(() => {}); }); }
+</script>
+</body></html>

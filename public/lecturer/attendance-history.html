@@ -1,0 +1,107 @@
+﻿<!DOCTYPE html><html lang="en" data-bs-theme="dark"><head>
+    <link rel="manifest" href="/manifest.json">
+    <meta name="theme-color" content="#0f1117">
+    <link rel="apple-touch-icon" href="/assets/kv-logo.png">
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Attendance History | KV Face Attendance</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@600;700;800&family=IBM+Plex+Mono:wght@400;500&family=DM+Sans:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.css">
+<link rel="stylesheet" href="/css/style.css?v=3">
+</head><body>
+<div id="app"><div style="display:flex;align-items:center;justify-content:center;min-height:100vh"><div class="spinner-border text-info"></div></div></div>
+<script type="module">
+import { requireRole } from '/js/auth.js';
+import { renderLayout, h } from '/js/ui.js';
+import { getSchedulesByLecturer, getAttendanceByScheduleDate, getStudents, getClasses, getSubjects, todayStr } from '/js/db.js';
+
+requireRole('lecturer', async (user) => {
+  const [schedules, students, classes, subjects] = await Promise.all([
+    getSchedulesByLecturer(user.id), getStudents(), getClasses(), getSubjects()
+  ]);
+
+  renderLayout(user, 'Attendance History', `
+    <h4 class="mb-3"><i class="bi bi-clock-history me-2"></i>Attendance History</h4>
+    <div class="row g-2 mb-3">
+      <div class="col-auto"><select class="form-select" id="schSelect">
+        <option value="">Select Session...</option>
+        ${schedules.map(s => {
+          const cls = classes.find(c=>c.id===s.classId);
+          const sub = subjects.find(sb=>sb.id===s.subjectId);
+          return `<option value="${s.id}">${s.dayOfWeek} ${(s.startTime||'').substring(0,5)} — ${cls?cls.className:''} · ${sub?sub.subjectCode:''}</option>`;
+        }).join('')}
+      </select></div>
+      <div class="col-auto"><input type="date" class="form-control" id="dateInput" value="${todayStr()}"></div>
+      <div class="col-auto"><button class="btn btn-primary" id="loadBtn"><i class="bi bi-search me-1"></i>Search</button></div>
+      <div class="col-auto ms-auto"><button class="btn btn-success" id="exportBtn" style="display:none"><i class="bi bi-download me-1"></i>Export CSV</button></div>
+    </div>
+    <div class="card"><div class="card-body p-0"><div class="table-responsive"><table class="table table-hover mb-0" id="attTable"><thead><tr><th>#</th><th>Student</th><th>No. Matriks</th><th>Time</th><th>Status</th><th>Remarks</th></tr></thead>
+      <tbody id="attBody"><tr><td colspan="6" class="text-center text-muted py-3">Select session and date to view attendance</td></tr></tbody>
+    </table></div></div></div>
+  `);
+
+  document.getElementById('loadBtn')?.addEventListener('click', async () => {
+    const schId = document.getElementById('schSelect').value;
+    const date = document.getElementById('dateInput').value;
+    const schedule = schedules.find(s => s.id === schId);
+    if (!schId || !date || !schedule) { alert('Select session and date.'); return; }
+    
+    // Get all enrolled students for this class and semester
+    let enrolled = students.filter(s => s.classId === schedule.classId);
+    if (schedule.semester) { enrolled = enrolled.filter(s => s.semester === schedule.semester); }
+
+    const att = await getAttendanceByScheduleDate(schId, date);
+    const body = document.getElementById('attBody');
+    
+    body.innerHTML = enrolled.map((stu, i) => {
+      const record = att.find(a => a.studentId === stu.id);
+      let statusHtml = '';
+      if (record) {
+        statusHtml = record.status === 'present' ? '<span class="badge bg-success">Present</span>' : '<span class="badge bg-warning">Late</span>';
+      } else {
+        const sub = subjects.find(sb => sb.id === schedule.subjectId);
+        const subName = sub ? sub.subjectName || sub.subjectCode : 'class';
+        const msg = encodeURIComponent(`Hi ${stu.fullName}, this is an automated warning regarding your absence from ${subName} on ${date}. Please submit your medical certificate or valid excuse immediately.`);
+        const phone = stu.phoneNumber ? (stu.phoneNumber.startsWith('0') ? '60' + stu.phoneNumber.substring(1) : stu.phoneNumber) : '';
+        const waLink = phone ? `<a href="https://wa.me/${phone}?text=${msg}" target="_blank" class="btn btn-sm btn-outline-danger ms-2" title="Send WhatsApp Warning"><i class="bi bi-whatsapp"></i> Warning</a>` : '<span class="text-muted ms-2 small">(No phone)</span>';
+        statusHtml = `<span class="badge bg-danger">Absent</span>${waLink}`;
+      }
+      return `<tr><td>${i+1}</td><td>${h(stu.fullName)}</td><td><code>${h(stu.studentNo)}</code></td>
+        <td>${record ? record.timeIn || '-' : '-'}</td><td>${statusHtml}</td><td><small class="text-muted">${record ? h(record.remarks||'-') : '-'}</small></td></tr>`;
+    }).join('') || '<tr><td colspan="6" class="text-center text-muted py-3">No students found for this class</td></tr>';
+
+    document.getElementById('exportBtn').style.display = enrolled.length ? 'inline-block' : 'none';
+    
+    // Attach export data properly
+    window._currentExportData = {
+      scheduleCode: schedule.subjectId + '_' + schedule.classId,
+      date: date,
+      rows: enrolled.map((stu) => {
+        const record = att.find(a => a.studentId === stu.id);
+        const st = record ? record.status : 'absent';
+        const rm = record ? (record.remarks || '-') : '-';
+        return [date, stu.fullName, stu.studentNo, schedule.classId, schedule.subjectId, record?record.timeIn||'-':'-', st, rm.replace(/,/g, ' ')].join(',');
+      })
+    };
+  });
+
+  document.getElementById('exportBtn')?.addEventListener('click', () => {
+    if (!window._currentExportData) return;
+    const { scheduleCode, date, rows } = window._currentExportData;
+    let csv = 'Date,Student,StudentID,Course,Subject,Time,Status,Remarks\\n';
+    csv += rows.join('\\n');
+    const blob = new Blob([csv], {type: 'text/csv'});
+    const link = document.createElement('a'); 
+    link.href = URL.createObjectURL(blob); 
+    link.download = `attendance_history_${scheduleCode}_${date}.csv`; 
+    link.click();
+  });
+});
+</script>
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
+
+<script>
+  if ('serviceWorker' in navigator) { window.addEventListener('load', () => { navigator.serviceWorker.register('/sw.js').catch(() => {}); }); }
+</script>
+</body></html>

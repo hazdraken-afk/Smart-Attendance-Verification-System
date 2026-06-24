@@ -1,0 +1,156 @@
+<!DOCTYPE html><html lang="en" data-bs-theme="dark"><head>
+    <link rel="manifest" href="/manifest.json">
+    <meta name="theme-color" content="#0f1117">
+    <link rel="apple-touch-icon" href="/assets/kv-logo.png">
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Attendance History | KV Face Attendance</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@600;700;800&family=IBM+Plex+Mono:wght@400;500&family=DM+Sans:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.css">
+<link rel="stylesheet" href="/css/style.css?v=3">
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+</head><body>
+<div id="app"><div style="display:flex;align-items:center;justify-content:center;min-height:100vh"><div class="spinner-border text-info"></div></div></div>
+<script type="module">
+import { requireRole } from '/js/auth.js';
+import { renderLayout, h, showFlash } from '/js/ui.js';
+import { getAttendanceByStudent, getSubjects, getStudent, supabase } from '/js/db.js';
+
+requireRole('student', async (user) => {
+  try {
+    let studentDocId = user.studentDocId;
+    
+    // In case user object only has studentNo, find doc id
+    if (!studentDocId && user.studentNo) {
+      const { data: studentData } = await supabase
+        .from('students')
+        .select('id')
+        .eq('student_no', user.studentNo)
+        .single();
+      if (studentData) studentDocId = studentData.id;
+    }
+
+    if (!studentDocId) {
+      document.getElementById('app').innerHTML = '<div class="container py-5 text-center text-muted">Error identifying student profile. Please contact admin.</div>';
+      return;
+    }
+
+    const attendanceRecords = await getAttendanceByStudent(studentDocId);
+    const allSubjects = await getSubjects();
+    const subjectMap = {};
+    allSubjects.forEach(s => subjectMap[s.id] = s);
+
+    render(user, attendanceRecords, subjectMap);
+  } catch (err) {
+    console.error(err);
+    document.getElementById('app').innerHTML = '<div class="container py-5 text-center text-danger">Error loading attendance history.</div>';
+  }
+});
+
+function render(user, records, subjectMap) {
+  // Stats calculation
+  const total = records.length;
+  const presentCount = records.filter(a => a.status === 'present').length;
+  const lateCount = records.filter(a => a.status === 'late').length;
+  const absentCount = records.filter(a => a.status === 'absent').length;
+  const attendanceRate = total > 0 ? Math.round(((presentCount + lateCount) / total) * 100) : 0;
+  
+  // Sorting records by date desc, time desc
+  const sortedRecords = [...records].sort((a,b) => {
+      const dateA = a.date || '';
+      const dateB = b.date || '';
+      if (dateA !== dateB) return dateB.localeCompare(dateA);
+      return (b.time||'').localeCompare(a.time||'');
+  });
+
+  const rowHtml = sortedRecords.map((r,i) => {
+      const sub = subjectMap[r.subjectId];
+      const subCode = sub ? h(sub.subjectCode) : '-';
+      let statBadge = '';
+      if (r.status === 'present') statBadge = '<span class="badge bg-success bg-opacity-10 text-success border border-success border-opacity-25"><i class="bi bi-check-circle me-1"></i>Present</span>';
+      else if (r.status === 'late') statBadge = '<span class="badge bg-warning bg-opacity-10 text-warning border border-warning border-opacity-25"><i class="bi bi-exclamation-triangle me-1"></i>Late</span>';
+      else statBadge = '<span class="badge bg-danger bg-opacity-10 text-danger border border-danger border-opacity-25"><i class="bi bi-x-circle me-1"></i>Absent</span>';
+      
+      return \`<tr>
+        <td>\${i+1}</td>
+        <td><div class="fw-bold" style="font-family:var(--font-m)">\${h(r.date)}</div><small class="text-muted">\${h(r.time || '--:--')}</small></td>
+        <td>\${subCode}</td>
+        <td>\${statBadge}</td>
+      </tr>\`;
+  }).join('');
+
+  renderLayout(user, 'Attendance History', \`
+    <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+      <h4 class="mb-0"><i class="bi bi-calendar-check me-2" style="color:var(--sky)"></i>Attendance History</h4>
+      <div class="input-group input-group-sm" style="width:250px;">
+        <span class="input-group-text bg-transparent border-end-0 border-secondary text-secondary"><i class="bi bi-search"></i></span>
+        <input type="text" class="form-control border-start-0 border-secondary bg-transparent text-white" id="searchInput" placeholder="Search by date, subject...">
+      </div>
+    </div>
+    
+    <!-- Analytics Header -->
+    <div class="row g-3 mb-4">
+        <div class="col-6 col-md-3">
+            <div class="card dash-card h-100 text-center py-3" style="border: 1px solid rgba(96,165,250,.2)">
+                <div class="fs-2 fw-bold" style="color:var(--sky)">\${attendanceRate}%</div>
+                <div class="small text-muted text-uppercase mt-1" style="letter-spacing:1px">Rates</div>
+            </div>
+        </div>
+        <div class="col-6 col-md-3">
+            <div class="card dash-card h-100 text-center py-3" style="border: 1px solid rgba(16,185,129,.2)">
+                <div class="fs-2 fw-bold" style="color:var(--green)">\${presentCount}</div>
+                <div class="small text-muted text-uppercase mt-1" style="letter-spacing:1px">Present</div>
+            </div>
+        </div>
+        <div class="col-6 col-md-3">
+            <div class="card dash-card h-100 text-center py-3" style="border: 1px solid rgba(245,158,11,.2)">
+                <div class="fs-2 fw-bold" style="color:var(--gold)">\${lateCount}</div>
+                <div class="small text-muted text-uppercase mt-1" style="letter-spacing:1px">Late</div>
+            </div>
+        </div>
+        <div class="col-6 col-md-3">
+            <div class="card dash-card h-100 text-center py-3" style="border: 1px solid rgba(239,68,68,.2)">
+                <div class="fs-2 fw-bold" style="color:#ef4444">\${absentCount}</div>
+                <div class="small text-muted text-uppercase mt-1" style="letter-spacing:1px">Absent</div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Table -->
+    <div class="card dash-card">
+        <div class="card-body p-0">
+            <div class="table-responsive">
+                <table class="table table-hover mb-0">
+                    <thead style="background:rgba(255,255,255,.02)">
+                        <tr>
+                            <th style="width:50px">#</th>
+                            <th>Date / Time</th>
+                            <th>Subject</th>
+                            <th>Status</th>
+                        </tr>
+                    </thead>
+                    <tbody id="tableBody">
+                        \${rowHtml || '<tr><td colspan="4" class="text-center text-muted py-4">No attendance records found.</td></tr>'}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+  \`);
+
+  // Search filter
+  document.getElementById('searchInput')?.addEventListener('input', function(e) {
+    const term = e.target.value.toLowerCase();
+    Array.from(document.getElementById('tableBody').children).forEach(tr => {
+      if(tr.children.length === 1) return; // skip empty row
+      tr.style.display = tr.textContent.toLowerCase().includes(term) ? '' : 'none';
+    });
+  });
+}
+</script>
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
+<script>
+  if ('serviceWorker' in navigator) { window.addEventListener('load', () => { navigator.serviceWorker.register('/sw.js').catch(() => {}); }); }
+</script>
+</body></html>

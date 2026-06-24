@@ -1,0 +1,110 @@
+﻿<!DOCTYPE html><html lang="en" data-bs-theme="dark"><head>
+    <link rel="manifest" href="/manifest.json">
+    <meta name="theme-color" content="#0f1117">
+    <link rel="apple-touch-icon" href="/assets/kv-logo.png">
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Enrolmen | KV Face Attendance</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@600;700;800&family=IBM+Plex+Mono:wght@400;500&family=DM+Sans:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.css">
+<link rel="stylesheet" href="/css/style.css?v=3">
+</head><body>
+<div id="app"><div style="display:flex;align-items:center;justify-content:center;min-height:100vh"><div class="spinner-border text-info"></div></div></div>
+<script type="module">
+import { requireRole } from '/js/auth.js';
+import { renderLayout, showFlash, h } from '/js/ui.js';
+import { getEnrollments, addEnrollment, deleteEnrollment, getClasses, getSubjects, getStudents } from '/js/db.js';
+
+requireRole('admin', async (user) => {
+  const [enrollments, classes, subjects, students] = await Promise.all([getEnrollments(), getClasses(), getSubjects(), getStudents()]);
+  render(user, enrollments, classes, subjects, students);
+});
+
+function render(user, enrollments, classes, subjects, students) {
+  renderLayout(user, 'Enrolmen', `
+    <div class="d-flex justify-content-between align-items-center mb-3">
+      <h4 class="mb-0"><i class="bi bi-journal-plus me-2"></i>Enrolmen Student</h4>
+      <button class="btn btn-primary btn-sm" id="addBtn"><i class="bi bi-plus-circle me-1"></i>Add</button>
+    </div>
+    <div class="card"><div class="card-body p-0">
+      <table class="table table-hover mb-0"><thead><tr><th>#</th><th>Student</th><th>Course</th><th>Subject</th><th class="text-end">Actions</th></tr></thead>
+      <tbody id="tableBody">
+        ${enrollments.map((e,i) => {
+          const stu = students.find(s=>s.id===e.studentId);
+          const cls = classes.find(c=>c.id===e.classId);
+          const sub = subjects.find(s=>s.id===e.subjectId);
+          return `<tr><td>${i+1}</td><td>${stu?h(stu.fullName)+' <small class="text-muted">('+h(stu.studentNo)+')</small>':'-'}</td>
+            <td><span class="badge bg-primary">${cls?h(cls.className):'-'}</span></td>
+            <td>${sub?h(sub.subjectCode):'-'}</td>
+            <td class="text-end"><button class="btn btn-danger btn-sm delBtn" data-id="${e.id}"><i class="bi bi-trash"></i></button></td></tr>`;
+        }).join('')}
+        ${!enrollments.length ? '<tr><td colspan="5" class="text-center text-muted py-3">None enrolmen</td></tr>' : ''}
+      </tbody></table>
+    </div></div>
+    <div class="modal fade" id="modal" tabindex="-1"><div class="modal-dialog"><div class="modal-content">
+      <div class="modal-header bg-primary"><h5 class="modal-title">Add Enrolmen</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+      <div class="modal-body">
+        <div class="mb-3"><label class="form-label">Student</label><select class="form-select" id="studentId" required>
+          <option value="">Select...</option>${students.map(s=>`<option value="${s.id}">${h(s.fullName)} (${h(s.studentNo)})</option>`).join('')}
+        </select></div>
+        <div class="mb-3"><label class="form-label">Course</label><select class="form-select" id="classId" required>
+          <option value="">Select kursus...</option>${classes.map(c=>`<option value="${c.id}">${h(c.className)}</option>`).join('')}
+        </select></div>
+        <div class="mb-3"><label class="form-label">Subject</label><select class="form-select" id="subjectId" required>
+          <option value="">Select...</option>${subjects.map(s=>`<option value="${s.id}">${h(s.subjectCode)} - ${h(s.subjectName)}</option>`).join('')}
+        </select></div>
+      </div>
+      <div class="modal-footer"><button class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button><button class="btn btn-primary" id="saveBtn">Save</button></div>
+    </div></div></div>
+  `);
+  const modal = new bootstrap.Modal(document.getElementById('modal'));
+  const tableBody = document.getElementById('tableBody');
+  document.getElementById('addBtn').onclick = () => modal.show();
+
+  function renderRows(enrs) {
+    return enrs.map((e,i) => {
+      const stu = students.find(s=>s.id===e.studentId);
+      const cls = classes.find(c=>c.id===e.classId);
+      const sub = subjects.find(s=>s.id===e.subjectId);
+      return `<tr><td>${i+1}</td><td>${stu?h(stu.fullName)+' <small class="text-muted">('+h(stu.studentNo)+')</small>':'-'}</td>
+        <td><span class="badge bg-primary">${cls?h(cls.className):'-'}</span></td>
+        <td>${sub?h(sub.subjectCode):'-'}</td>
+        <td class="text-end"><button class="btn btn-danger btn-sm delBtn" data-id="${e.id}"><i class="bi bi-trash"></i></button></td></tr>`;
+    }).join('') || '<tr><td colspan="5" class="text-center text-muted py-3">None enrolmen</td></tr>';
+  }
+
+  function attachListeners() {
+    document.querySelectorAll('.delBtn').forEach(b => b.onclick = async () => {
+      if(!confirm('Delete enrolmen ini?')) return;
+      try {
+        await deleteEnrollment(b.dataset.id);
+        showFlash('success', 'Enrollment deleted.');
+        b.closest('tr').remove();
+        if(tableBody.children.length===0) tableBody.innerHTML='<tr><td colspan="5" class="text-center text-muted py-3">None enrolmen</td></tr>';
+        else Array.from(tableBody.children).forEach((tr,i)=>tr.cells[0].textContent=i+1);
+      } catch(e) { showFlash('error', 'Failed: '+e.message); }
+    });
+  }
+
+  document.getElementById('saveBtn').onclick = async () => {
+    const data = { studentId:document.getElementById('studentId').value, classId:document.getElementById('classId').value, subjectId:document.getElementById('subjectId').value };
+    if(!data.studentId||!data.classId||!data.subjectId) return alert('Please fill in all fields.');
+    try {
+      await addEnrollment(data);
+      modal.hide();
+      showFlash('success', 'Enrollment added.');
+      const newEnrollments = await getEnrollments();
+      tableBody.innerHTML = renderRows(newEnrollments);
+      attachListeners();
+    } catch(e) { showFlash('error', 'Failed: '+e.message); }
+  };
+  attachListeners();
+}
+</script>
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
+
+<script>
+  if ('serviceWorker' in navigator) { window.addEventListener('load', () => { navigator.serviceWorker.register('/sw.js').catch(() => {}); }); }
+</script>
+</body></html>

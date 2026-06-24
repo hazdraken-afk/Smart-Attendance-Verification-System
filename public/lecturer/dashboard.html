@@ -1,0 +1,186 @@
+﻿<!DOCTYPE html><html lang="en" data-bs-theme="dark"><head>
+    <link rel="manifest" href="/manifest.json">
+    <meta name="theme-color" content="#0f1117">
+    <link rel="apple-touch-icon" href="/assets/kv-logo.png">
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Dashboard | KV Face Attendance</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@600;700;800&family=IBM+Plex+Mono:wght@400;500&family=DM+Sans:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.css">
+<link rel="stylesheet" href="/css/style.css?v=3">
+</head><body>
+<div id="app"><div style="display:flex;align-items:center;justify-content:center;min-height:100vh"><div class="spinner-border text-info"></div></div></div>
+<script type="module">
+import { requireRole } from '/js/auth.js';
+import { renderLayout, h } from '/js/ui.js';
+import { getSchedulesByLecturer, getLecturerClasses, getClasses, getSubjects, getAttendanceByDate, todayStr, dayName, getAttendanceBySchedules, getStudents } from '/js/db.js';
+
+requireRole('lecturer', async (user) => {
+  const today = todayStr();
+  const todayDay = dayName();
+  
+  let schedules = [], lecClasses = [], classes = [], subjects = [], todayAtt = [];
+  try {
+    [schedules, lecClasses, classes, subjects, todayAtt] = await Promise.all([
+      getSchedulesByLecturer(user.id), 
+      getLecturerClasses(user.id), 
+      getClasses(), 
+      getSubjects(), 
+      getAttendanceByDate(today)
+    ]);
+  } catch(e) { 
+    console.error('Lecturer dashboard data error:', e); 
+  }
+
+  const todaySchedules = schedules.filter(s => s.dayOfWeek === todayDay);
+  const myClassIds = lecClasses.map(lc => lc.classId);
+  const myClasses = classes.filter(c => myClassIds.includes(c.id));
+
+  renderLayout(user, 'Dashboard', `
+    <h4 class="mb-3"><i class="bi bi-house-fill me-2"></i>Lecturer Dashboard</h4>
+    <div class="row g-3 mb-4">
+      <div class="col-md-4 col-6"><div class="card stat-card primary"><div class="card-body py-3 text-center"><h3 class="text-primary">${myClasses.length}</h3><small class="text-muted">Course Saya</small></div></div></div>
+      <div class="col-md-4 col-6"><div class="card stat-card info"><div class="card-body py-3 text-center"><h3 class="text-info">${todaySchedules.length}</h3><small class="text-muted">Schedule Day Ini</small></div></div></div>
+      <div class="col-md-4 col-6"><div class="card stat-card success"><div class="card-body py-3 text-center"><h3 class="text-success">${todayAtt.length}</h3><small class="text-muted">Present Day Ini</small></div></div></div>
+    </div>
+
+    <div class="card mb-3">
+      <div class="card-header bg-primary"><i class="bi bi-calendar-check me-2"></i>Schedule Day Ini — ${todayDay}</div>
+      <div class="card-body p-0">
+        <table class="table table-hover mb-0"><thead><tr><th>Time</th><th>Course</th><th>Subject</th><th>Room</th><th>Actions</th></tr></thead>
+        <tbody>
+          ${todaySchedules.map(s => {
+            const cls = classes.find(c=>c.id===s.classId);
+            const sub = subjects.find(sb=>sb.id===s.subjectId);
+            return `<tr><td>${(s.startTime||'').substring(0,5)} - ${(s.endTime||'').substring(0,5)}</td>
+              <td><span class="badge bg-primary">${cls?h(cls.className):'-'}</span></td>
+              <td>${sub?h(sub.subjectCode):'-'}</td><td>${h(s.room||'-')}</td>
+              <td><a href="/lecturer/attendance.html?schedule_id=${s.id}" class="btn btn-success btn-sm"><i class="bi bi-camera-video me-1"></i>Take Attendance</a></td></tr>`;
+          }).join('')}
+          ${!todaySchedules.length ? '<tr><td colspan="5" class="text-center text-muted py-3">No schedule for today</td></tr>' : ''}
+        </tbody></table>
+      </div>
+    </div>
+
+    <!-- At-Risk Students Alerts -->
+    <div class="row mb-3">
+      <div class="col-12">
+        <div class="card border-danger" style="background:rgba(220,38,38,0.05)">
+          <div class="card-header text-danger" style="border-bottom: 1px solid rgba(220,38,38,0.1)">
+            <i class="bi bi-exclamation-triangle-fill me-2"></i>At-Risk Students (< 80% Attendance)
+          </div>
+          <div class="card-body p-0">
+            <div id="atRiskContainer" class="p-3">
+               <div class="spinner-border spinner-border-sm text-danger" role="status"></div> Calculating insights...
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="text-center">
+      <a href="/lecturer/classes.html" class="btn btn-outline-primary"><i class="bi bi-journal-bookmark me-1"></i>View All Courses & Sessions</a>
+    </div>
+
+    <!-- Password Change Prompt Modal -->
+    <div class="modal fade" id="passPromptModal" tabindex="-1" data-bs-backdrop="static">
+      <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+          <div class="modal-header bg-warning text-dark border-0">
+            <h5 class="modal-title"><i class="bi bi-shield-exclamation me-2"></i>Security Recommendation</h5>
+          </div>
+          <div class="modal-body text-center py-4">
+            <i class="bi bi-key" style="font-size:3rem;color:var(--gold)"></i>
+            <h5 class="mt-3">Default Password Detected</h5>
+            <p class="text-muted small mb-0">You are currently using the default password generated during your account creation. For your security, please consider changing it now. You can also choose to keep it.</p>
+          </div>
+          <div class="modal-footer border-0 justify-content-center">
+            <button type="button" class="btn btn-secondary me-2" id="keepPassBtn">Keep Password</button>
+            <a href="/profile.html" class="btn btn-warning text-dark" id="changePassBtn"><i class="bi bi-lock-fill me-1"></i>Change Now</a>
+          </div>
+        </div>
+      </div>
+    </div>
+  `);
+
+  if (sessionStorage.getItem('promptPasswordChange') === 'true') {
+    const pModal = new bootstrap.Modal(document.getElementById('passPromptModal'));
+    pModal.show();
+    
+    document.getElementById('keepPassBtn').onclick = () => {
+      sessionStorage.removeItem('promptPasswordChange');
+      pModal.hide();
+    };
+    
+    document.getElementById('changePassBtn').onclick = () => {
+      sessionStorage.removeItem('promptPasswordChange');
+      // Link will trigger navigation
+    };
+  }
+
+  // Calculate At-Risk Students in the background
+  try {
+    const [allStudents, allAtt] = await Promise.all([
+      getStudents(),
+      getAttendanceBySchedules(schedules.map(s => s.id))
+    ]);
+
+    // Find students taught by this lecturer
+    const myStudents = allStudents.filter(st => 
+      lecClasses.some(lc => lc.classId === st.classId && lc.semester === st.semester)
+    );
+
+    // Identify sessions held (unique combination of scheduleId and date)
+    const sessionsHeld = {};
+    allAtt.forEach(a => {
+      const key = a.scheduleId + '_' + a.attendanceDate;
+      if (!sessionsHeld[key]) sessionsHeld[key] = { scheduleId: a.scheduleId };
+    });
+
+    // Calculate attendance for each student
+    const studentData = myStudents.map(st => {
+      const stSchedules = schedules.filter(s => s.classId === st.classId && s.semester === st.semester);
+      
+      let possibleSessions = 0;
+      stSchedules.forEach(s => {
+         possibleSessions += Object.values(sessionsHeld).filter(sh => sh.scheduleId === s.id).length;
+      });
+      
+      const attended = allAtt.filter(a => a.studentId === st.id).length;
+      const rate = possibleSessions > 0 ? Math.round((attended / possibleSessions) * 100) : 100;
+      
+      return { ...st, possibleSessions, attended, rate };
+    });
+
+    const atRiskStudents = studentData.filter(st => st.possibleSessions > 0 && st.rate < 80)
+      .sort((a,b) => a.rate - b.rate);
+
+    const container = document.getElementById('atRiskContainer');
+    if (atRiskStudents.length > 0) {
+      container.innerHTML = '<div class="list-group list-group-flush">' + atRiskStudents.map(st => `
+        <div class="list-group-item bg-transparent text-white d-flex justify-content-between align-items-center" style="border-color: rgba(220,38,38,0.15)">
+          <div>
+            <div class="fw-bold">${h(st.fullName)}</div>
+            <div class="small text-muted">${st.studentNo} • ${h(st.semester || '')}</div>
+          </div>
+          <div class="text-end">
+            <span class="badge bg-danger rounded-pill fs-6">${st.rate}%</span>
+            <div class="small text-danger mt-1">${st.attended} / ${st.possibleSessions} sessions</div>
+          </div>
+        </div>
+      `).join('') + '</div>';
+    } else {
+      container.innerHTML = '<div class="text-success text-center py-2"><i class="bi bi-shield-check me-2"></i>All students have healthy attendance (>80%)!</div>';
+    }
+  } catch(e) {
+    document.getElementById('atRiskContainer').innerHTML = '<div class="text-danger">Failed to load analytics.</div>';
+    console.error(e);
+  }
+});
+</script>
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
+
+<script>
+  if ('serviceWorker' in navigator) { window.addEventListener('load', () => { navigator.serviceWorker.register('/sw.js').catch(() => {}); }); }
+</script>
+</body></html>

@@ -1,0 +1,64 @@
+﻿<!DOCTYPE html><html lang="en" data-bs-theme="dark"><head>
+    <link rel="manifest" href="/manifest.json">
+    <meta name="theme-color" content="#0f1117">
+    <link rel="apple-touch-icon" href="/assets/kv-logo.png">
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Attendance History | KV Face Attendance</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@600;700;800&family=IBM+Plex+Mono:wght@400;500&family=DM+Sans:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.css">
+<link rel="stylesheet" href="/css/style.css?v=3">
+</head><body>
+<div id="app"><div style="display:flex;align-items:center;justify-content:center;min-height:100vh"><div class="spinner-border text-info"></div></div></div>
+<script type="module">
+import { requireRole } from '/js/auth.js';
+import { renderLayout, h } from '/js/ui.js';
+import { getAttendanceByDate, getStudents, getSchedules, getClasses, getSubjects, todayStr } from '/js/db.js';
+
+requireRole('admin', async (user) => {
+  const [students, schedules, classes, subjects] = await Promise.all([
+    getStudents(), getSchedules(), getClasses(), getSubjects()
+  ]);
+
+  renderLayout(user, 'Attendance History', `
+    <h4 class="mb-3"><i class="bi bi-calendar-check me-2"></i>Attendance History</h4>
+    <div class="mb-3">
+      <input type="date" class="form-control" id="filterDate" value="${todayStr()}" style="max-width:220px;display:inline-block">
+      <button class="btn btn-primary btn-sm ms-2" id="filterBtn"><i class="bi bi-funnel"></i> Filter</button>
+    </div>
+    <div class="card"><div class="card-body p-0">
+      <table class="table table-hover mb-0" id="attTable"><thead><tr><th>#</th><th>Date</th><th>Student</th><th>No. Matriks</th><th>Course</th><th>Subject</th><th>Time</th><th>Status</th></tr></thead>
+      <tbody id="attBody"></tbody></table>
+    </div></div>
+  `);
+
+  async function renderTable(date) {
+    const body = document.getElementById('attBody');
+    body.innerHTML = '<tr><td colspan="8" class="text-center py-3"><div class="spinner-border spinner-border-sm text-info"></div> Loading...</td></tr>';
+    
+    try {
+      const filtered = await getAttendanceByDate(date);
+      body.innerHTML = filtered.map((a,i) => {
+        const stu = students.find(s=>s.id===a.studentId);
+        const sch = schedules.find(s=>s.id===a.scheduleId);
+        const cls = sch ? classes.find(c=>c.id===sch.classId) : null;
+        const sub = sch ? subjects.find(s=>s.id===sch.subjectId) : null;
+        return `<tr><td>${i+1}</td><td>${a.attendanceDate}</td><td>${stu?h(stu.fullName):'-'}</td><td><code>${stu?h(stu.studentNo):'-'}</code></td>
+          <td><span class="badge bg-primary">${cls?h(cls.className):'-'}</span></td><td>${sub?h(sub.subjectCode):'-'}</td>
+          <td>${a.timeIn||'-'}</td><td>${a.status==='present'?'<span class="badge bg-success">Present</span>':'<span class="badge bg-warning">Late</span>'}</td></tr>`;
+      }).join('') || '<tr><td colspan="8" class="text-center text-muted py-3">No records</td></tr>';
+    } catch (err) {
+      body.innerHTML = `<tr><td colspan="8" class="text-center text-danger py-3">Error: ${err.message}</td></tr>`;
+    }
+  }
+  renderTable(todayStr());
+  document.getElementById('filterBtn')?.addEventListener('click', () => renderTable(document.getElementById('filterDate').value));
+});
+</script>
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
+
+<script>
+  if ('serviceWorker' in navigator) { window.addEventListener('load', () => { navigator.serviceWorker.register('/sw.js').catch(() => {}); }); }
+</script>
+</body></html>

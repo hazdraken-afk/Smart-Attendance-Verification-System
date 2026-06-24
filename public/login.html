@@ -1,0 +1,622 @@
+<!doctype html>
+<html lang="en" data-bs-theme="dark">
+  <head>
+    <link rel="manifest" href="/manifest.json" />
+    <meta name="theme-color" content="#0f1117" />
+    <link rel="apple-touch-icon" href="/assets/kv-logo.png" />
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Login | KV Face Attendance</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Syne:wght@700;800&family=IBM+Plex+Mono:wght@400;500&family=DM+Sans:wght@400;500&display=swap"
+      rel="stylesheet"
+    />
+    <link
+      rel="stylesheet"
+      href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css"
+    />
+    <link
+      rel="stylesheet"
+      href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.css"
+    />
+    <style>
+      :root {
+        --bg: #0f1117;
+        --sky: #60a5fa;
+        --sky2: #3b82f6;
+        --lavender: #a78bfa;
+        --peach: #fb923c;
+        --gold: #fbbf24;
+        --green: #34d399;
+        --text: #e8ecf4;
+        --muted: rgba(200, 210, 230, 0.55);
+        --border: rgba(255, 255, 255, 0.06);
+        --font-h: "Syne", sans-serif;
+        --font-m: "IBM Plex Mono", monospace;
+        --font-b: "DM Sans", sans-serif;
+      }
+      *,
+      *::before,
+      *::after {
+        box-sizing: border-box;
+      }
+      html,
+      body {
+        margin: 0;
+        padding: 0;
+        min-height: 100vh;
+        background: var(--bg);
+        color: var(--text);
+        font-family: var(--font-b);
+      }
+      body::before {
+        content: "";
+        position: fixed;
+        inset: 0;
+        z-index: 0;
+        pointer-events: none;
+        background:
+          radial-gradient(
+            ellipse 60% 55% at 15% 15%,
+            rgba(96, 165, 250, 0.07),
+            transparent 55%
+          ),
+          radial-gradient(
+            ellipse 50% 60% at 85% 85%,
+            rgba(167, 139, 250, 0.06),
+            transparent 55%
+          );
+      }
+      body::after {
+        content: "";
+        position: fixed;
+        inset: 0;
+        z-index: 0;
+        pointer-events: none;
+        background-image:
+          linear-gradient(rgba(96, 165, 250, 0.02) 1px, transparent 1px),
+          linear-gradient(90deg, rgba(96, 165, 250, 0.02) 1px, transparent 1px);
+        background-size: 50px 50px;
+        mask-image: radial-gradient(
+          ellipse 80% 80% at 50% 50%,
+          rgba(0, 0, 0, 0.5),
+          transparent 80%
+        );
+      }
+      .scan-line {
+        position: fixed;
+        top: -2px;
+        left: 0;
+        right: 0;
+        height: 2px;
+        z-index: 1;
+        pointer-events: none;
+        background: linear-gradient(
+          90deg,
+          transparent,
+          var(--sky),
+          var(--lavender),
+          transparent
+        );
+        animation: scan 5s linear infinite;
+        opacity: 0.3;
+      }
+      @keyframes scan {
+        from {
+          top: -2px;
+        }
+        to {
+          top: 100vh;
+        }
+      }
+      .login-page {
+        position: relative;
+        z-index: 1;
+        min-height: 100vh;
+        display: flex;
+        flex-direction: column;
+      }
+      .login-nav {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 0.9rem 2rem;
+        border-bottom: 1px solid var(--border);
+        backdrop-filter: blur(10px);
+        background: rgba(15, 17, 23, 0.85);
+      }
+      .nav-logo {
+        display: flex;
+        align-items: center;
+        gap: 0.8rem;
+        text-decoration: none;
+        color: var(--text);
+      }
+      .nav-logo-icon {
+        width: 60px;
+        height: 60px;
+        border-radius: 12px;
+        overflow: hidden;
+        background: #ffffff;
+        display: grid;
+        place-items: center;
+        border: 2px solid var(--border);
+      }
+      .nav-logo-icon img {
+        width: 100%;
+        height: 100%;
+        object-fit: contain;
+        border-radius: 12px;
+        overflow: hidden;
+      }
+      .nav-logo-name {
+        font-family: var(--font-h);
+        font-weight: 800;
+        font-size: 1.15rem;
+        background: #ffffff;
+        -webkit-background-clip: text;
+        -webkit-text-fill-color: transparent;
+        background-clip: text;
+      }
+      .nav-back {
+        font-size: 0.78rem;
+        color: var(--muted);
+        text-decoration: none;
+        font-family: var(--font-m);
+        border: 1px solid var(--border);
+        padding: 0.3rem 0.75rem;
+        border-radius: 6px;
+        transition: all 0.2s;
+      }
+      .nav-back:hover {
+        color: var(--sky);
+        border-color: rgba(96, 165, 250, 0.3);
+      }
+      .login-body {
+        flex: 1;
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        align-items: center;
+        gap: 0;
+        max-width: 960px;
+        margin: 0 auto;
+        padding: 3rem 2rem;
+        width: 100%;
+      }
+      .login-info {
+        padding-right: 3rem;
+      }
+      .login-info h1 {
+        font-family: var(--font-h);
+        font-size: 2.2rem;
+        font-weight: 800;
+        letter-spacing: -0.03em;
+        line-height: 1.1;
+        margin-bottom: 0.75rem;
+        margin-top: 0;
+      }
+      .login-info h1 .grad {
+        background: linear-gradient(
+          135deg,
+          var(--sky),
+          var(--lavender),
+          var(--peach)
+        );
+        -webkit-background-clip: text;
+        -webkit-text-fill-color: transparent;
+        background-clip: text;
+      }
+      .login-info p {
+        color: var(--muted);
+        font-size: 0.9rem;
+        line-height: 1.7;
+        margin-bottom: 1.75rem;
+      }
+      .demo-creds {
+        display: flex;
+        flex-direction: column;
+        gap: 0.6rem;
+      }
+      .demo-card {
+        padding: 0.7rem 0.9rem;
+        border-radius: 9px;
+        background: rgba(22, 25, 38, 0.8);
+        border: 1px solid var(--border);
+        font-family: var(--font-m);
+        font-size: 0.72rem;
+      }
+      .demo-card .role-tag {
+        display: inline-block;
+        padding: 0.15rem 0.5rem;
+        border-radius: 4px;
+        font-size: 0.6rem;
+        font-weight: 600;
+        letter-spacing: 0.1em;
+        text-transform: uppercase;
+        margin-bottom: 0.25rem;
+      }
+      .role-tag.admin {
+        background: rgba(96, 165, 250, 0.12);
+        color: var(--sky);
+        border: 1px solid rgba(96, 165, 250, 0.2);
+      }
+      .role-tag.lect {
+        background: rgba(52, 211, 153, 0.12);
+        color: var(--green);
+        border: 1px solid rgba(52, 211, 153, 0.2);
+      }
+      .demo-card .em {
+        color: var(--text);
+      }
+      .demo-card .pw {
+        color: var(--muted);
+      }
+      .login-tab {
+        flex: 1;
+        padding: 0.65rem 0;
+        background: transparent;
+        border: 1px solid var(--border);
+        color: var(--muted);
+        border-radius: 8px;
+        font-family: var(--font-m);
+        font-size: 0.75rem;
+        font-weight: 600;
+        cursor: pointer;
+        transition: all 0.2s;
+        text-align: center;
+      }
+      .login-tab.active {
+        background: rgba(96, 165, 250, 0.1);
+        border-color: var(--sky);
+        color: var(--sky);
+      }
+      .login-box {
+        background: rgba(22, 25, 38, 0.85);
+        border: 1px solid var(--border);
+        border-radius: 18px;
+        padding: 2.25rem;
+        backdrop-filter: blur(20px);
+        -webkit-backdrop-filter: blur(20px);
+        box-shadow: 0 20px 60px rgba(0, 0, 0, 0.4);
+      }
+      .box-header {
+        display: flex;
+        align-items: center;
+        gap: 0.65rem;
+        margin-bottom: 1.75rem;
+      }
+      .box-icon {
+        width: 44px;
+        height: 44px;
+        border-radius: 12px;
+        background: #ffffff;
+        display: grid;
+        place-items: center;
+        font-size: 1.2rem;
+        color: #0f1117;
+        border: 2px solid var(--border);
+        flex-shrink: 0;
+      }
+      .box-title {
+        font-family: var(--font-h);
+        font-weight: 800;
+        font-size: 1.15rem;
+        color: var(--text);
+        margin: 0;
+        line-height: 1.1;
+      }
+      .box-sub {
+        font-size: 0.75rem;
+        color: var(--muted);
+        margin: 0;
+        margin-top: 2px;
+      }
+      .field {
+        margin-bottom: 1.1rem;
+      }
+      .field label {
+        display: block;
+        font-family: var(--font-m);
+        font-size: 0.7rem;
+        font-weight: 600;
+        letter-spacing: 0.1em;
+        color: var(--muted);
+        margin-bottom: 0.4rem;
+      }
+      .field input {
+        width: 100%;
+        padding: 0.8rem 0.9rem;
+        border-radius: 9px;
+        background: rgba(255, 255, 255, 0.05);
+        border: 1px solid var(--border);
+        color: var(--text);
+        font-size: 0.9rem;
+        font-family: var(--font-b);
+        transition: all 0.2s;
+        outline: none;
+      }
+      .field input::placeholder {
+        color: rgba(200, 210, 230, 0.25);
+      }
+      .field input:focus {
+        border-color: var(--sky);
+        background: rgba(96, 165, 250, 0.06);
+        box-shadow: 0 0 0 4px rgba(96, 165, 250, 0.12);
+      }
+      .error-box {
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+        padding: 0.65rem 0.85rem;
+        border-radius: 8px;
+        background: rgba(248, 113, 113, 0.08);
+        border: 1px solid rgba(248, 113, 113, 0.2);
+        color: #f87171;
+        font-weight: 600;
+        font-size: 0.85rem;
+        margin-bottom: 1rem;
+        display: none;
+      }
+      .submit-btn {
+        width: 100%;
+        padding: 0.9rem;
+        border-radius: 10px;
+        font-size: 0.95rem;
+        font-weight: 700;
+        background: #ffffff;
+        color: #0f1117;
+        border: none;
+        cursor: pointer;
+        font-family: var(--font-h);
+        transition: all 0.25s;
+        border: 2px solid var(--border);
+        position: relative;
+        overflow: hidden;
+      }
+      .submit-btn:hover {
+        box-shadow: 0 6px 30px rgba(96, 165, 250, 0.5);
+        transform: translateY(-2px);
+      }
+      .submit-btn:active {
+        transform: translateY(0);
+      }
+      .submit-btn:disabled {
+        opacity: 0.5;
+        cursor: not-allowed;
+        transform: none;
+      }
+      .login-footer {
+        text-align: center;
+        padding: 0.9rem;
+        border-top: 1px solid var(--border);
+        font-family: var(--font-m);
+        font-size: 0.72rem;
+        color: var(--muted);
+        background: rgba(0, 0, 0, 0.2);
+      }
+      .creator {
+        font-family: var(--font-h);
+        font-weight: 800;
+        font-size: 0.8rem;
+        background: linear-gradient(135deg, var(--peach), var(--gold));
+        -webkit-background-clip: text;
+        -webkit-text-fill-color: transparent;
+        background-clip: text;
+      }
+      @media (max-width: 700px) {
+        .login-body {
+          grid-template-columns: 1fr;
+          padding: 2rem 1.25rem;
+        }
+        .login-info {
+          padding-right: 0;
+          margin-bottom: 2rem;
+        }
+        .login-info h1 {
+          font-size: 1.8rem;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="scan-line"></div>
+    <div class="login-page">
+      <nav class="login-nav">
+        <a href="/index.html" class="nav-logo">
+          <div class="nav-logo-icon">
+            <img src="/assets/kv-logo.png" alt="KV Logo" />
+          </div>
+          <span class="nav-logo-name">KV Kangar Face Attendance</span>
+        </a>
+        <a href="/index.html" class="nav-back"
+          ><i class="bi bi-arrow-left me-1"></i> Landing Page</a
+        >
+      </nav>
+
+      <div class="login-body">
+        <div class="login-info">
+          <h1>Login to<br /><span class="grad">Your System</span></h1>
+          <p>
+            Advanced facial recognition attendance platform for modern
+            educational institutions.
+          </p>
+        </div>
+
+        <div class="login-box">
+          <div class="box-header">
+            <div class="box-icon"><i class="bi bi-person-fill"></i></div>
+            <div>
+              <p class="box-title">Login</p>
+              <p class="box-sub">Enter your credentials</p>
+            </div>
+          </div>
+          <div class="d-flex gap-2 mb-4">
+            <button type="button" class="login-tab active" data-role="lecturer">
+              Lecturer
+            </button>
+            <button type="button" class="login-tab" data-role="student">
+              Student
+            </button>
+          </div>
+          <div class="error-box" id="errorBox">
+            <i class="bi bi-exclamation-triangle-fill"></i
+            ><span id="errorMsg"></span>
+          </div>
+          <form id="loginForm">
+            <div class="field" id="idFieldGroup">
+              <label id="idLabel">LECTURER EMAIL</label>
+              <input
+                type="email"
+                id="idInput"
+                placeholder="e.g: name@kv.edu.my"
+                required
+                autocomplete="username"
+              />
+            </div>
+            <div class="field">
+              <label>PASSWORD</label>
+              <input
+                type="password"
+                name="password"
+                id="passInput"
+                placeholder="••••••••"
+                required
+                autocomplete="current-password"
+              />
+            </div>
+            <button type="submit" class="submit-btn" id="submitBtn">
+              Login to System →
+            </button>
+          </form>
+        </div>
+      </div>
+
+      <div style="text-align: center; padding: 0.8rem 0">
+        <a
+          href="/admin-login.html"
+          style="
+            font-family: var(--font-m);
+            font-size: 0.8rem;
+            color: var(--muted);
+            text-decoration: none;
+            transition: color 0.2s;
+          "
+          onmouseover="this.style.color = 'var(--peach)'"
+          onmouseout="this.style.color = 'var(--muted)'"
+        >
+          <i class="bi bi-shield-lock me-1"></i>Admin Login →
+        </a>
+      </div>
+
+      <footer class="login-footer">
+        KV Face Attendance &copy; 2026 &nbsp;·&nbsp; Supabase + face-api.js
+        &nbsp;·&nbsp; Created by <strong class="creator">Hamiz</strong>
+      </footer>
+    </div>
+
+    <script type="module">
+      import { supabase } from "./js/supabase-config.js";
+      import { login } from "./js/auth.js";
+
+      // Check if user is already logged in
+      const { data: { session } } = await supabase.auth.getSession();
+      if (session) {
+        const { data: profile } = await supabase
+          .from('users')
+          .select('role')
+          .eq('auth_id', session.user.id)
+          .single();
+        if (profile) {
+          if (profile.role === "admin") window.location.href = "/admin/dashboard.html";
+          else if (profile.role === "lecturer") window.location.href = "/lecturer/dashboard.html";
+          else window.location.href = "/student/dashboard.html";
+        }
+      }
+
+      let currentRole = "lecturer";
+      const tabBtns = document.querySelectorAll(".login-tab");
+      const idFieldGroup = document.getElementById("idFieldGroup");
+      const idLabel = document.getElementById("idLabel");
+      const idInput = document.getElementById("idInput");
+
+      const setRole = (role) => {
+        currentRole = role;
+        tabBtns.forEach((b) =>
+          b.classList.toggle("active", b.dataset.role === role),
+        );
+        document.getElementById("errorBox").style.display = "none";
+
+        if (role === "lecturer") {
+          idFieldGroup.style.display = "block";
+          idLabel.textContent = "LECTURER EMAIL";
+          idInput.placeholder = "e.g: name@kv.edu.my";
+          idInput.type = "email";
+          idInput.required = true;
+          idInput.value = "";
+        } else if (role === "student") {
+          idFieldGroup.style.display = "block";
+          idLabel.textContent = "NO. MATRIKS";
+          idInput.placeholder = "e.g: KV12345";
+          idInput.type = "text";
+          idInput.required = true;
+          idInput.value = "";
+        }
+      };
+
+      tabBtns.forEach((btn) =>
+        btn.addEventListener("click", () => setRole(btn.dataset.role)),
+      );
+
+      document
+        .getElementById("loginForm")
+        .addEventListener("submit", async (e) => {
+          e.preventDefault();
+          const password = document.getElementById("passInput").value;
+          const identifier = document.getElementById("idInput").value.trim();
+          const errBox = document.getElementById("errorBox");
+          const errMsg = document.getElementById("errorMsg");
+          const btn = document.getElementById("submitBtn");
+
+          btn.disabled = true;
+          btn.textContent = "Checking...";
+          errBox.style.display = "none";
+
+          try {
+            const profile = await login(identifier, password);
+            if (profile && profile.role === "admin") {
+              window.location.href = "/admin/dashboard.html";
+            } else if (profile && profile.role === "lecturer") {
+              if (password === "pensyarahkvk0002") {
+                sessionStorage.setItem("promptPasswordChange", "true");
+              }
+              window.location.href = "/lecturer/dashboard.html";
+            } else {
+              window.location.href = "/student/dashboard.html";
+            }
+          } catch (err) {
+            errBox.style.display = "flex";
+            if (
+              err.code === "auth/user-not-found" ||
+              err.code === "auth/wrong-password" ||
+              err.code === "auth/invalid-credential"
+            ) {
+              errMsg.textContent = "Invalid email/student number or password.";
+            } else {
+              errMsg.textContent = err.message;
+            }
+            btn.disabled = false;
+            btn.textContent = "Login to System →";
+          }
+        });
+    </script>
+    <script>
+      if ("serviceWorker" in navigator) {
+        window.addEventListener("load", () => {
+          navigator.serviceWorker.register("/sw.js").catch(() => {});
+        });
+      }
+    </script>
+  </body>
+</html>

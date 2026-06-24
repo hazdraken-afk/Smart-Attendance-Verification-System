@@ -1,0 +1,231 @@
+<!DOCTYPE html><html lang="en" data-bs-theme="dark"><head>
+    <link rel="manifest" href="/manifest.json">
+    <meta name="theme-color" content="#0f1117">
+    <link rel="apple-touch-icon" href="/assets/kv-logo.png">
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>My Students | KV Face Attendance</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@600;700;800&family=IBM+Plex+Mono:wght@400;500&family=DM+Sans:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.css">
+<link rel="stylesheet" href="/css/style.css?v=8">
+</head><body>
+<div id="app"><div style="display:flex;align-items:center;justify-content:center;min-height:100vh"><div class="spinner-border text-info"></div></div></div>
+<script type="module">
+import { requireRole } from '/js/auth.js';
+import { renderLayout, showFlash, h } from '/js/ui.js';
+import { getSchedulesByLecturer, getClasses, getStudentsByCourseAndSemester, getUsers, getFaceStatuses } from '/js/db.js';
+
+requireRole('lecturer', async (user) => {
+  try {
+    const schedules = await getSchedulesByLecturer(user.id);
+    const classes = await getClasses();
+    
+    // Find unique classId + semester combinations the lecturer teaches
+    const myCombos = [];
+    const combosMap = new Set();
+    
+    schedules.forEach(sch => {
+      const key = `${sch.classId}_${sch.semester}`;
+      if (!combosMap.has(key)) {
+        combosMap.add(key);
+        const cls = classes.find(c => c.id === sch.classId);
+        if (cls) {
+          myCombos.push({ classId: sch.classId, className: cls.className, semester: sch.semester, key });
+        }
+      }
+    });
+    
+    // Sort combos by class name then semester
+    myCombos.sort((a,b) => a.className.localeCompare(b.className) || a.semester.localeCompare(b.semester));
+
+    render(user, myCombos, classes);
+  } catch (err) {
+    console.error('Failed to load my students:', err);
+    document.getElementById('app').innerHTML = `
+      <div class="container py-5 text-center">
+        <div class="alert alert-danger">Error loading data: ${err.message}</div>
+      </div>`;
+  }
+});
+
+function render(user, myCombos, classes) {
+  renderLayout(user, 'My Students', `
+    <div class="d-flex justify-content-between align-items-center mb-3">
+      <h4 class="mb-0"><i class="bi bi-people me-2"></i>My Students</h4>
+    </div>
+    
+    <div class="card mb-4">
+      <div class="card-body">
+        <form id="filterForm" class="row g-3 align-items-end">
+          <div class="col-md-5">
+            <label class="form-label">Program & Semester</label>
+            <select class="form-select" id="comboSelect" required>
+              <option value="">Select a class...</option>
+              ${myCombos.map(c => `<option value="${c.classId}|${c.semester}">${h(c.className)} - ${h(c.semester)}</option>`).join('')}
+            </select>
+            ${myCombos.length === 0 ? '<div class="form-text text-warning mt-1"><i class="bi bi-exclamation-circle me-1"></i>You are not assigned to teach any classes yet.</div>' : ''}
+          </div>
+          <div class="col-md-2">
+            <button type="submit" class="btn btn-primary w-100" id="filterBtn" ${myCombos.length===0?'disabled':''}><i class="bi bi-search me-1"></i>View Students</button>
+          </div>
+        </form>
+      </div>
+    </div>
+    
+    <div class="card d-none" id="resultsCard">
+      <div class="card-header border-bottom-0 pb-0 d-flex justify-content-between align-items-center">
+        <div>
+          <span id="resultsTitle" class="me-2 fw-bold">Students List</span>
+          <span class="badge bg-primary rounded-pill" id="studentCount">0</span>
+        </div>
+        <div class="btn-group btn-group-sm" role="group">
+          <input type="radio" class="btn-check" name="viewToggle" id="btnTableView" autocomplete="off" checked>
+          <label class="btn btn-outline-primary" for="btnTableView" title="Table View"><i class="bi bi-list-ul"></i></label>
+          <input type="radio" class="btn-check" name="viewToggle" id="btnGridView" autocomplete="off">
+          <label class="btn btn-outline-primary" for="btnGridView" title="Grid View"><i class="bi bi-grid-fill"></i></label>
+        </div>
+      </div>
+      <div class="card-body p-0 pt-3 pb-3">
+        <!-- Table View -->
+        <div class="table-responsive" id="tableView">
+          <table class="table table-hover mb-0">
+            <thead>
+              <tr>
+                <th>#</th>
+                <th>No. Matriks</th>
+                <th>Name</th>
+                <th>Email</th>
+                <th>Phone</th>
+                <th>Face Registered</th>
+              </tr>
+            </thead>
+            <tbody id="tableBody">
+              <tr><td colspan="6" class="text-center text-muted py-4">Search to load students</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <!-- Grid View -->
+        <div id="gridView" class="row g-3 px-3 d-none">
+          <div class="col-12 text-center text-muted py-4">Search to load students</div>
+        </div>
+      </div>
+    </div>
+  `);
+
+  const form = document.getElementById('filterForm');
+  if (!form) return;
+  
+  form.onsubmit = async (e) => {
+    e.preventDefault();
+    const comboVal = document.getElementById('comboSelect').value;
+    if (!comboVal) return;
+    
+    const [classId, semester] = comboVal.split('|');
+    const comboName = document.getElementById('comboSelect').options[document.getElementById('comboSelect').selectedIndex].text;
+    
+    const btn = document.getElementById('filterBtn');
+    btn.disabled = true;
+    btn.innerHTML = '<span class="spinner-border spinner-border-sm"></span> Loading...';
+    
+    try {
+      const [students, faceSet, allUsers] = await Promise.all([
+        getStudentsByCourseAndSemester(classId, semester),
+        getFaceStatuses(),
+        getUsers('student')
+      ]);
+      
+      const studentPhotoMap = {}; // studentNo -> photoURL
+      allUsers.forEach(u => {
+        if (u.studentNo && u.photoURL) {
+          studentPhotoMap[u.studentNo.toUpperCase()] = u.photoURL;
+        }
+      });
+      
+      document.getElementById('resultsCard').classList.remove('d-none');
+      document.getElementById('resultsTitle').textContent = `Students in ${comboName}`;
+      document.getElementById('studentCount').textContent = students.length;
+      
+      const tbody = document.getElementById('tableBody');
+      const gridView = document.getElementById('gridView');
+      if (students.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="6" class="text-center text-muted py-4">No students found in this class and semester.</td></tr>';
+        gridView.innerHTML = '<div class="col-12 text-center text-muted py-4">No students found in this class and semester.</div>';
+      } else {
+        const tableHtml = [];
+        const gridHtml = [];
+        students.forEach((s, i) => {
+          const hasFace = faceSet.has(s.id);
+          const photo = studentPhotoMap[(s.studentNo||'').toUpperCase()] || '';
+          
+          const avatarSmall = photo ? `<img src="${h(photo)}" class="rounded-circle" width="32" height="32" style="object-fit:cover">` 
+                                    : `<div class="rounded-circle bg-secondary text-white d-flex align-items-center justify-content-center" style="width:32px;height:32px;font-size:0.8rem;flex-shrink:0">${h(s.fullName).charAt(0).toUpperCase()}</div>`;
+          const avatarLarge = photo ? `<img src="${h(photo)}" class="rounded-circle shadow-sm mb-3 mx-auto" width="80" height="80" style="object-fit:cover; border:2px solid var(--cyan); display:block;">` 
+                                    : `<div class="rounded-circle bg-secondary text-white d-flex align-items-center justify-content-center shadow-sm mx-auto mb-3" style="width:80px;height:80px;font-size:2rem; border:2px solid var(--cyan)">${h(s.fullName).charAt(0).toUpperCase()}</div>`;
+          
+          tableHtml.push(`<tr>
+            <td>${i+1}</td>
+            <td><code>${h(s.studentNo)}</code></td>
+            <td>
+              <div class="d-flex align-items-center">
+                <div class="me-2 d-flex">${avatarSmall}</div>
+                ${h(s.fullName)}
+              </div>
+            </td>
+            <td>${h(s.email || '-')}</td>
+            <td>${h(s.phone || '-')}</td>
+            <td>${hasFace ? '<span class="badge bg-success"><i class="bi bi-check-circle"></i> Yes</span>' : '<span class="badge bg-danger"><i class="bi bi-x-circle"></i> No</span>'}</td>
+          </tr>`);
+
+          gridHtml.push(`
+          <div class="col-sm-6 col-md-4 col-lg-3">
+            <div class="card h-100 text-center border-secondary hover-scale" style="background:var(--bg2); transition: transform 0.2s;">
+              <div class="card-body">
+                ${avatarLarge}
+                <h6 class="card-title text-info text-truncate mb-1" title="${h(s.fullName)}">${h(s.fullName)}</h6>
+                <p class="card-text small mb-2"><code>${h(s.studentNo)}</code></p>
+                <div>
+                  ${hasFace ? '<span class="badge bg-success" style="font-size:0.7em"><i class="bi bi-check-circle"></i> Face Registered</span>' : '<span class="badge bg-danger" style="font-size:0.7em"><i class="bi bi-x-circle"></i> Face Not Registered</span>'}
+                </div>
+              </div>
+              <div class="card-footer px-2 py-2 bg-dark d-flex justify-content-center text-muted border-secondary" style="font-size:0.75rem">
+                <span class="text-truncate" title="${h(s.email||'')}"><i class="bi bi-envelope me-1"></i> ${h(s.email||'-')}</span>
+              </div>
+            </div>
+          </div>
+          `);
+        });
+        
+        tbody.innerHTML = tableHtml.join('');
+        gridView.innerHTML = gridHtml.join('');
+      }
+
+      document.getElementById('btnTableView').addEventListener('change', (e) => {
+        if (e.target.checked) {
+          document.getElementById('tableView').classList.remove('d-none');
+          document.getElementById('gridView').classList.add('d-none');
+        }
+      });
+      document.getElementById('btnGridView').addEventListener('change', (e) => {
+        if (e.target.checked) {
+          document.getElementById('gridView').classList.remove('d-none');
+          document.getElementById('tableView').classList.add('d-none');
+        }
+      });
+      
+    } catch (err) {
+      showFlash('error', 'Error fetching students: ' + err.message);
+    } finally {
+      btn.disabled = false;
+      btn.innerHTML = '<i class="bi bi-search me-1"></i>View Students';
+    }
+  };
+}
+</script>
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
+
+<script>
+  if ('serviceWorker' in navigator) { window.addEventListener('load', () => { navigator.serviceWorker.register('/sw.js').catch(() => {}); }); }
+</script>
+</body></html>

@@ -1,0 +1,17 @@
+{
+  "name": "KV Face Attendance",
+  "short_name": "KV Attendance",
+  "theme_color": "#0f1117",
+  "background_color": "#0f1117",
+  "display": "standalone",
+  "orientation": "portrait",
+  "scope": "/",
+  "start_url": "/index.html",
+  "icons": [
+    {
+      "src": "/assets/kv-logo.png",
+      "sizes": "any",
+      "type": "image/png"
+    }
+  ]
+}

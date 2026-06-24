@@ -1,0 +1,159 @@
+﻿<!DOCTYPE html><html lang="en" data-bs-theme="dark"><head>
+    <link rel="manifest" href="/manifest.json">
+    <meta name="theme-color" content="#0f1117">
+    <link rel="apple-touch-icon" href="/assets/kv-logo.png">
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Schedule | KV Face Attendance</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@600;700;800&family=IBM+Plex+Mono:wght@400;500&family=DM+Sans:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.css">
+<link rel="stylesheet" href="/css/style.css?v=3">
+</head><body>
+<div id="app"><div style="display:flex;align-items:center;justify-content:center;min-height:100vh"><div class="spinner-border text-info"></div></div></div>
+<script type="module">
+import { requireRole } from '/js/auth.js';
+import { renderLayout, showFlash, h } from '/js/ui.js';
+import { getSchedules, addSchedule, deleteSchedule, getClasses, getSubjects, getLecturers, SEMESTERS, getAllLecturerClasses } from '/js/db.js';
+
+const DAYS = ['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday'];
+
+requireRole('admin', async (user) => {
+  const [schedules, classes, subjects, lecturers, lecturerClasses] = await Promise.all([getSchedules(), getClasses(), getSubjects(), getLecturers(), getAllLecturerClasses()]);
+  render(user, schedules, classes, subjects, lecturers, lecturerClasses);
+});
+
+function render(user, schedules, classes, subjects, lecturers, lecturerClasses) {
+  renderLayout(user, 'Schedule', `
+    <div class="d-flex justify-content-between align-items-center mb-3">
+      <h4 class="mb-0"><i class="bi bi-calendar3 me-2"></i>Schedule Management</h4>
+      <button class="btn btn-primary btn-sm" id="addBtn"><i class="bi bi-plus-circle me-1"></i>Add</button>
+    </div>
+    <div class="card"><div class="card-body p-0">
+      <table class="table table-hover mb-0"><thead><tr><th>Day</th><th>Time</th><th>Course</th><th>Semester</th><th>Subject</th><th>Lecturer</th><th>Room</th><th class="text-end">Actions</th></tr></thead>
+      <tbody id="tableBody">
+        ${schedules.map(s => {
+          const cls = classes.find(c=>c.id===s.classId);
+          const sub = subjects.find(sb=>sb.id===s.subjectId);
+          const lec = lecturers.find(l=>l.id===s.lecturerId);
+          return `<tr><td>${s.dayOfWeek}</td><td>${(s.startTime||'').substring(0,5)}-${(s.endTime||'').substring(0,5)}</td>
+            <td><span class="badge bg-primary">${cls?h(cls.className):'-'}</span></td>
+            <td><span class="badge bg-info text-dark">${h(s.semester||'-')}</span></td>
+            <td>${sub?h(sub.subjectCode):'-'}</td>
+            <td>${lec?h(lec.name):'-'}</td>
+            <td>${h(s.room||'-')}</td>
+            <td class="text-end"><button class="btn btn-danger btn-sm delBtn" data-id="${s.id}"><i class="bi bi-trash"></i></button></td></tr>`;
+        }).join('')}
+        ${!schedules.length ? '<tr><td colspan="8" class="text-center text-muted py-3">No schedule found</td></tr>' : ''}
+      </tbody></table>
+    </div></div>
+    <div class="modal fade" id="modal" tabindex="-1"><div class="modal-dialog"><div class="modal-content">
+      <div class="modal-header bg-primary"><h5 class="modal-title">Add Schedule</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+      <div class="modal-body">
+        <div class="mb-3"><label class="form-label">Day</label><select class="form-select" id="day" required>
+          ${DAYS.map(d=>`<option value="${d}">${d}</option>`).join('')}
+        </select></div>
+        <div class="row mb-3"><div class="col"><label class="form-label">Start Time</label><input type="time" class="form-control" id="startTime" required></div>
+          <div class="col"><label class="form-label">End Time</label><input type="time" class="form-control" id="endTime" required></div></div>
+        <div class="mb-3"><label class="form-label">Course</label><select class="form-select" id="classId" required>
+          <option value="">Select course...</option>${classes.map(c=>`<option value="${c.id}">${h(c.className)}</option>`).join('')}
+        </select></div>
+        <div class="mb-3"><label class="form-label">Semester</label><select class="form-select" id="semester" required>
+          <option value="">Select semester...</option>${SEMESTERS.map(s=>`<option value="${s}">${h(s)}</option>`).join('')}
+        </select></div>
+        <div class="mb-3"><label class="form-label">Subject</label><select class="form-select" id="subjectId" required>
+          <option value="">Select...</option>${subjects.map(s=>`<option value="${s.id}">${h(s.subjectCode)} - ${h(s.subjectName)}</option>`).join('')}
+        </select></div>
+        <div class="mb-3"><label class="form-label">Lecturer</label><select class="form-select" id="lecturerId" required>
+          <option value="">Select Course & Semester first...</option>
+        </select></div>
+        <div class="mb-3"><label class="form-label">Room</label><input type="text" class="form-control" id="room" placeholder="cth: B201"></div>
+      </div>
+      <div class="modal-footer"><button class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button><button class="btn btn-primary" id="saveBtn">Save</button></div>
+    </div></div></div>
+  `);
+  const modal = new bootstrap.Modal(document.getElementById('modal'));
+  const tableBody = document.getElementById('tableBody');
+  document.getElementById('addBtn').onclick = () => modal.show();
+
+  function renderRows(scheds) {
+    return scheds.map(s => {
+      const cls = classes.find(c=>c.id===s.classId);
+      const sub = subjects.find(sb=>sb.id===s.subjectId);
+      const lec = lecturers.find(l=>l.id===s.lecturerId);
+      return `<tr><td>${s.dayOfWeek}</td><td>${(s.startTime||'').substring(0,5)}-${(s.endTime||'').substring(0,5)}</td>
+        <td><span class="badge bg-primary">${cls?h(cls.className):'-'}</span></td>
+        <td><span class="badge bg-info text-dark">${h(s.semester||'-')}</span></td>
+        <td>${sub?h(sub.subjectCode):'-'}</td>
+        <td>${lec?h(lec.name):'-'}</td>
+        <td>${h(s.room||'-')}</td>
+        <td class="text-end"><button class="btn btn-danger btn-sm delBtn" data-id="${s.id}"><i class="bi bi-trash"></i></button></td></tr>`;
+    }).join('') || '<tr><td colspan="8" class="text-center text-muted py-3">No schedule found</td></tr>';
+  }
+
+  function attachListeners() {
+    document.querySelectorAll('.delBtn').forEach(b => b.onclick = async () => {
+      if(!confirm('Delete this schedule?')) return;
+      try {
+        await deleteSchedule(b.dataset.id);
+        showFlash('success', 'Schedule deleted.');
+        b.closest('tr').remove();
+        if(tableBody.children.length===0) tableBody.innerHTML='<tr><td colspan="8" class="text-center text-muted py-3">No schedule found</td></tr>';
+      } catch(e) { showFlash('error', 'Failed: '+e.message); }
+    });
+
+    const cbClass = document.getElementById('classId');
+    const cbSem = document.getElementById('semester');
+    const cbLec = document.getElementById('lecturerId');
+
+    const updateLecturers = () => {
+      const cid = cbClass.value;
+      const sem = cbSem.value;
+      cbLec.innerHTML = '<option value="">Select Lecturer...</option>';
+      if (cid && sem) {
+        // Find lecturers assigned to this specific course and semester
+        const assignedLecIds = lecturerClasses.filter(lc => lc.classId === cid && lc.semester === sem).map(lc => lc.lecturerId);
+        const filteredLecs = lecturers.filter(l => assignedLecIds.includes(l.id));
+        if (filteredLecs.length === 0) {
+           cbLec.innerHTML = '<option value="">(No lecturers assigned to this Course & Semester)</option>';
+        } else {
+           cbLec.innerHTML += filteredLecs.map(l => `<option value="${l.id}">${h(l.name)}</option>`).join('');
+        }
+      } else {
+        cbLec.innerHTML = '<option value="">Select Course & Semester first...</option>';
+      }
+    };
+    cbClass.addEventListener('change', updateLecturers);
+    cbSem.addEventListener('change', updateLecturers);
+  }
+
+  document.getElementById('saveBtn').onclick = async () => {
+    const data = {
+      dayOfWeek: document.getElementById('day').value,
+      startTime: document.getElementById('startTime').value + ':00',
+      endTime: document.getElementById('endTime').value + ':00',
+      classId: document.getElementById('classId').value,
+      semester: document.getElementById('semester').value,
+      subjectId: document.getElementById('subjectId').value,
+      lecturerId: document.getElementById('lecturerId').value,
+      room: document.getElementById('room').value.trim()
+    };
+    if(!data.classId||!data.semester||!data.subjectId||!data.lecturerId||!data.startTime||!data.endTime) return alert('Please fill in all fields.');
+    try {
+      await addSchedule(data);
+      modal.hide();
+      showFlash('success', 'Schedule added.');
+      const newSchedules = await getSchedules();
+      tableBody.innerHTML = renderRows(newSchedules);
+      attachListeners();
+    } catch(e) { showFlash('error', 'Failed: '+e.message); }
+  };
+  attachListeners();
+}
+</script>
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
+
+<script>
+  if ('serviceWorker' in navigator) { window.addEventListener('load', () => { navigator.serviceWorker.register('/sw.js').catch(() => {}); }); }
+</script>
+</body></html>

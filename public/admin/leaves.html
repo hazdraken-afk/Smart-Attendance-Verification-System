@@ -1,0 +1,185 @@
+<!DOCTYPE html><html lang="en" data-bs-theme="dark"><head>
+    <link rel="manifest" href="/manifest.json">
+    <meta name="theme-color" content="#0f1117">
+    <link rel="apple-touch-icon" href="/assets/kv-logo.png">
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Medical Leaves | Admin | KV Face Attendance</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@600;700;800&family=IBM+Plex+Mono:wght@400;500&family=DM+Sans:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.css">
+<link rel="stylesheet" href="/css/style.css?v=3">
+</head><body>
+<div id="app"><div style="display:flex;align-items:center;justify-content:center;min-height:100vh"><div class="spinner-border text-info"></div></div></div>
+<script type="module">
+import { requireRole } from '/js/auth.js';
+import { renderLayout, h, showFlash } from '/js/ui.js';
+import { getAllMedicalLeaves, updateMedicalLeaveStatus, getClasses, SEMESTERS } from '/js/db.js';
+
+requireRole('admin', async (user) => {
+  renderLayout(user, 'Medical Leaves', `
+    <div class="d-flex justify-content-between align-items-center mb-4">
+      <h4 class="mb-0"><i class="bi bi-file-medical me-2"></i>Medical Leaves Management</h4>
+    </div>
+
+    <div class="row g-2 mb-3">
+      <div class="col-auto">
+        <select id="filterCourse" class="form-select form-select-sm" style="min-width:160px">
+          <option value="">All Courses</option>
+        </select>
+      </div>
+      <div class="col-auto">
+        <select id="filterSemester" class="form-select form-select-sm" style="min-width:140px">
+          <option value="">All Semesters</option>
+        </select>
+      </div>
+      <div class="col-auto ms-auto">
+        <span id="leaveCount" class="badge bg-info fs-6 py-2 px-3"><i class="bi bi-list-ol me-1"></i>0 leaves</span>
+      </div>
+    </div>
+    
+    <div class="card">
+      <div class="card-body p-0">
+        <div class="table-responsive">
+          <table class="table table-hover align-middle mb-0">
+            <thead class="table-dark">
+              <tr>
+                <th>#</th>
+                <th>Date</th>
+                <th>Student</th>
+                <th>Course</th>
+                <th>Semester</th>
+                <th>Reason</th>
+                <th>Files</th>
+                <th>Status</th>
+                <th class="text-end">Actions</th>
+              </tr>
+            </thead>
+            <tbody id="leavesBody">
+              <tr><td colspan="9" class="text-center py-4"><div class="spinner-border spinner-border-sm text-info"></div> Loading...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  `);
+
+  // Populate filter dropdowns
+  const classes = await getClasses();
+  const courseSelect = document.getElementById('filterCourse');
+  const semesterSelect = document.getElementById('filterSemester');
+  
+  classes.forEach(c => {
+    courseSelect.innerHTML += `<option value="${c.id}">${h(c.className)}</option>`;
+  });
+  SEMESTERS.forEach(s => {
+    semesterSelect.innerHTML += `<option value="${s}">${h(s)}</option>`;
+  });
+
+  let allLeaves = [];
+
+  async function loadLeaves() {
+    try {
+      allLeaves = await getAllMedicalLeaves();
+      renderTable();
+    } catch (err) {
+      console.error(err);
+      document.getElementById('leavesBody').innerHTML = `<tr><td colspan="9" class="text-center py-4 text-danger"><i class="bi bi-exclamation-triangle me-2"></i>Failed to load: ${h(err.message)}</td></tr>`;
+    }
+  }
+
+  function renderTable() {
+    const filterCourse = document.getElementById('filterCourse').value;
+    const filterSemester = document.getElementById('filterSemester').value;
+
+    let filtered = allLeaves;
+    if (filterCourse) filtered = filtered.filter(l => l.classId === filterCourse);
+    if (filterSemester) filtered = filtered.filter(l => l.semester === filterSemester);
+
+    const tbody = document.getElementById('leavesBody');
+    document.getElementById('leaveCount').innerHTML = `<i class="bi bi-list-ol me-1"></i>${filtered.length} leave${filtered.length !== 1 ? 's' : ''}`;
+
+    if (filtered.length === 0) {
+      tbody.innerHTML = '<tr><td colspan="9" class="text-center py-4 text-muted">No medical leaves found.</td></tr>';
+      return;
+    }
+
+    const rows = filtered.map((l, idx) => {
+      const stColor = l.status === 'approved' ? 'success' : (l.status === 'rejected' ? 'danger' : 'warning');
+      const stLabel = l.status ? l.status.charAt(0).toUpperCase() + l.status.slice(1) : 'Pending';
+      const fileLinks = (l.files || []).map((url, i) => {
+        const isPdf = url && url.toString().startsWith('data:application/pdf');
+        const ext = isPdf ? '.pdf' : '.jpg';
+        return `<a href="${h(url)}" download="medical_leave_${i+1}${ext}" class="badge bg-secondary text-decoration-none me-1" title="Download Document ${i+1}"><i class="bi bi-download"></i> File ${i+1}</a>`;
+      }).join('');
+      
+      let actionBtns = '';
+      if (l.status === 'pending') {
+        actionBtns = `
+          <button class="btn btn-sm btn-success btn-approve" data-id="${l.id}" title="Approve"><i class="bi bi-check-lg"></i></button>
+          <button class="btn btn-sm btn-danger btn-reject" data-id="${l.id}" title="Reject"><i class="bi bi-x-lg"></i></button>
+        `;
+      }
+
+      const dateDisplay = l.startDate ? (l.startDate === l.endDate ? l.startDate : l.startDate + ' → ' + l.endDate) : l.applyDate;
+      
+      return `<tr>
+        <td><span class="badge bg-dark">${idx + 1}</span></td>
+        <td><span class="fw-bold">${h(dateDisplay)}</span></td>
+        <td>
+          <div class="fw-bold">${h(l.studentName || 'Unknown')}</div>
+          <div class="small text-muted">${h(l.studentNo || '')}</div>
+        </td>
+        <td><span class="badge bg-primary">${h(l.className || '-')}</span></td>
+        <td><span class="badge bg-info text-dark">${h(l.semester || '-')}</span></td>
+        <td><div style="max-width:200px;white-space:normal" class="small">${h(l.reason)}</div></td>
+        <td>${fileLinks || '-'}</td>
+        <td><span class="badge bg-${stColor}">${stLabel}</span></td>
+        <td class="text-end">${actionBtns}</td>
+      </tr>`;
+    }).join('');
+    
+    tbody.innerHTML = rows;
+
+    // Add event listeners for Approve/Reject
+    document.querySelectorAll('.btn-approve').forEach(btn => {
+      btn.addEventListener('click', async (e) => {
+        const id = e.currentTarget.dataset.id;
+        if (confirm('Approve this medical leave?')) {
+          await updateStatus(id, 'approved');
+        }
+      });
+    });
+    document.querySelectorAll('.btn-reject').forEach(btn => {
+      btn.addEventListener('click', async (e) => {
+        const id = e.currentTarget.dataset.id;
+        if (confirm('Reject this medical leave?')) {
+          await updateStatus(id, 'rejected');
+        }
+      });
+    });
+  }
+
+  // Filter event listeners
+  document.getElementById('filterCourse').addEventListener('change', renderTable);
+  document.getElementById('filterSemester').addEventListener('change', renderTable);
+
+  async function updateStatus(id, newStatus) {
+    try {
+      await updateMedicalLeaveStatus(id, newStatus);
+      showFlash('success', `Leave ${newStatus} successfully.`);
+      loadLeaves();
+    } catch (err) {
+      console.error(err);
+      showFlash('error', 'Update failed: ' + err.message);
+    }
+  }
+
+  loadLeaves();
+});
+</script>
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
+<script>
+  if ('serviceWorker' in navigator) { window.addEventListener('load', () => { navigator.serviceWorker.register('/sw.js').catch(() => {}); }); }
+</script>
+</body></html>

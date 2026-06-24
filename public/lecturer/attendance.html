@@ -1,0 +1,684 @@
+﻿<!DOCTYPE html><html lang="en" data-bs-theme="dark"><head>
+    <link rel="manifest" href="/manifest.json">
+    <meta name="theme-color" content="#0f1117">
+    <link rel="apple-touch-icon" href="/assets/kv-logo.png">
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Take Attendance | KV Face Attendance</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@600;700;800&family=IBM+Plex+Mono:wght@400;500&family=DM+Sans:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.css">
+<link rel="stylesheet" href="/css/style.css?v=3">
+<script src="https://cdn.jsdelivr.net/npm/@vladmandic/face-api@1.7.12/dist/face-api.js"></script>
+<style>
+#videoContainer { position:relative; display:inline-block; margin-top: 10px; border: 4px solid var(--bg3); border-radius: 16px; overflow: hidden; box-shadow: 0 10px 30px rgba(0,0,0,0.5); }
+#videoContainer video { display: block; }
+#videoContainer canvas { position:absolute; top:0; left:0; }
+.att-card { background:rgba(0,255,179,.05); border:1px solid rgba(0,255,179,.15); border-radius:10px; padding:.75rem 1rem; margin-bottom:.5rem; display:flex; align-items:center; gap:.75rem; animation: fadeIn .3s ease; border-left: 4px solid #00ff88; }
+.att-card .att-name { font-weight:600; font-family: var(--font-h); }
+.att-card .att-time { font-family:'IBM Plex Mono',monospace; font-size:.8rem; color:rgba(150,200,235,.6); }
+.att-card .att-status { margin-left:auto; }
+@keyframes fadeIn { from{opacity:0;transform:translateY(-5px)} to{opacity:1;transform:translateY(0)} }
+.scan-pulse { display:inline-block; width:10px; height:10px; border-radius:50%; background:#00ff88; animation: pulse 1.2s infinite; margin-right:.5rem; }
+@keyframes pulse { 0%,100%{opacity:1;transform:scale(1)} 50%{opacity:.4;transform:scale(.8)} }
+.toast-container { z-index: 2000; }
+.confidence-badge { position: absolute; top: 10px; right: 10px; background: rgba(5, 12, 20, 0.75); backdrop-filter: blur(5px); padding: 4px 10px; border-radius: 20px; font-family: var(--font-m); font-size: 0.75rem; color: var(--cyan); border: 1px solid var(--border); }
+.checklist-present { color: #00ff88; font-weight: 700; }
+.checklist-belum { color: #ff4d6a; font-weight: 700; }
+@media (max-width: 768px) {
+  #videoContainer { width: 100%; }
+  #videoContainer video { width: 100%; height: auto; max-width: 100%; }
+  #videoContainer canvas { width: 100%; height: auto; max-width: 100%; }
+}
+</style>
+</head><body>
+<div id="app"><div style="display:flex;align-items:center;justify-content:center;min-height:100vh"><div class="spinner-border text-info"></div></div></div>
+<script type="module">
+import { requireRole } from '/js/auth.js';
+import { renderLayout, h } from '/js/ui.js';
+import { getSchedule, getClass, getClasses, getSubjects, getDescriptorsForSchedule, markAttendance, getAttendanceByScheduleDate, todayStr, timeStr, isWithinSession, getUsers } from '/js/db.js';
+
+const THRESHOLD = 0.5;
+const GRACE_MINUTES = 10;
+const params = new URLSearchParams(window.location.search);
+const scheduleId = params.get('schedule_id');
+
+if (!scheduleId) { window.location.href = '/lecturer/classes.html'; }
+
+requireRole('lecturer', async (user) => {
+  let schedule, cls, allClasses, subjects, sub, descriptors, existingAtt, allUsers, studentPhotoMap = {};
+  try {
+    schedule = await getSchedule(scheduleId);
+    if (!schedule) { window.location.href = '/lecturer/classes.html'; return; }
+    [cls, allClasses, subjects, allUsers] = await Promise.all([getClass(schedule.classId), getClasses(), getSubjects(), getUsers('student')]);
+    sub = subjects.find(s => s.id === schedule.subjectId);
+    descriptors = await getDescriptorsForSchedule(scheduleId);
+    existingAtt = await getAttendanceByScheduleDate(scheduleId, todayStr());
+    
+    allUsers.forEach(u => {
+      if (u.studentNo && u.photoURL) studentPhotoMap[u.studentNo.toUpperCase()] = u.photoURL;
+    });
+  } catch (err) {
+    console.error('Data load error:', err);
+    document.getElementById('app').innerHTML = `
+      <div class="container py-5 text-center">
+        <div class="alert alert-danger">
+          <h5><i class="bi bi-exclamation-triangle-fill me-2"></i>Error Loading Data</h5>
+          <p>${h(err.message)}</p>
+          ${err.message.includes('index') ? '<p class="small">Please click the "Create Index" link in the browser console (F12) to fix this error.</p>' : ''}
+          <a href="/lecturer/classes.html" class="btn btn-outline-primary mt-2">Back to Course List</a>
+        </div>
+      </div>`;
+    return;
+  }
+
+  // Build labeled descriptors
+  const labeledDescriptors = [];
+  for (const d of descriptors) {
+    if (d.descriptor && d.descriptor.length === 128) {
+      labeledDescriptors.push({
+        studentId: d.studentId,
+        fullName: d.fullName,
+        studentNo: d.studentNo,
+        classId: d.classId,
+        descriptor: new Float32Array(d.descriptor)
+      });
+    }
+  }
+
+  const enrolledCount = descriptors.length;
+  const registeredCount = labeledDescriptors.length;
+  const markedSet = new Set(existingAtt.map(a => a.studentId));
+
+  // Build class name map
+  const classMap = {};
+  allClasses.forEach(c => classMap[c.id] = c.className);
+
+  // Build student checklist HTML
+  function buildChecklistRows() {
+    return descriptors.map((d, i) => {
+      const hadir = markedSet.has(d.studentId);
+      const className = d.classId ? (classMap[d.classId] || '-') : '-';
+      const photo = studentPhotoMap[(d.studentNo||'').toUpperCase()];
+      const avatarHTML = photo ? `<img src="${h(photo)}" class="rounded-circle me-2" width="28" height="28" style="object-fit:cover">` : `<div class="rounded-circle bg-secondary text-white d-inline-flex align-items-center justify-content-center me-2" style="width:28px;height:28px;font-size:0.7rem;vertical-align:middle;flex-shrink:0">${h(d.fullName).charAt(0).toUpperCase()}</div>`;
+      return `<tr id="cl_${d.studentId}">
+        <td>${i+1}</td>
+        <td><code>${h(d.studentNo)}</code></td>
+        <td>
+          <div class="d-flex align-items-center">
+            ${avatarHTML}
+            ${h(d.fullName)}
+          </div>
+        </td>
+        <td><span class="badge bg-primary">${h(className)}</span></td>
+        <td><span class="badge bg-info text-dark">${h(schedule.semester||'-')}</span></td>
+        <td class="text-center cl-status">
+          ${hadir ? 
+            '<span class="checklist-present"><i class="bi bi-check-circle-fill"></i> Present</span>' : 
+            `<button class="btn btn-sm btn-outline-warning py-0 px-2" onclick="window.openManualMark('${d.studentId}', '${h(d.fullName).replace(/'/g, "\\'")}', '${h(d.studentNo)}')"><i class="bi bi-pencil-square"></i> Mark</button>`
+          }
+        </td>
+      </tr>`;
+    }).join('') || '<tr><td colspan="6" class="text-center text-muted py-3">No students enrolled</td></tr>';
+  }
+
+  renderLayout(user, 'Take Attendance', `
+    <div class="d-flex align-items-center mb-3">
+      <a href="/lecturer/classes.html" class="btn btn-outline-secondary btn-sm me-3"><i class="bi bi-arrow-left"></i></a>
+      <h4 class="mb-0"><i class="bi bi-camera-video-fill me-2"></i>Live Attendance <span id="offlineBadge" class="badge bg-warning text-dark ms-2" style="display:none; font-size:0.6em; vertical-align:middle"><i class="bi bi-wifi-off"></i> Offline</span></h4>
+    </div>
+
+    <div class="card mb-3"><div class="card-body">
+      <div class="row">
+        <div class="col-md-4">
+          <strong>Course:</strong> <span class="badge bg-primary">${cls?h(cls.className):'-'}</span>
+          <span class="badge bg-info text-dark ms-1">${h(schedule.semester||'-')}</span><br>
+          <strong>Subject:</strong> ${sub?h(sub.subjectCode+' - '+sub.subjectName):'-'}<br>
+          <strong>Day:</strong> ${schedule.dayOfWeek} | <strong>Time:</strong> ${(schedule.startTime||'').substring(0,5)} - ${(schedule.endTime||'').substring(0,5)}<br>
+          <strong>Room:</strong> ${h(schedule.room||'-')}
+        </div>
+        <div class="col-md-4">
+          <strong>Enrolled Students:</strong> ${enrolledCount}<br>
+          <strong>Registered Faces:</strong> ${registeredCount}<br>
+          <strong>Unregistered Faces:</strong> <span class="text-danger">${enrolledCount - registeredCount}</span>
+        </div>
+        <div class="col-md-4">
+          <div id="statusBox" class="alert alert-info mb-0"><i class="bi bi-info-circle"></i> Ready.</div>
+        </div>
+      </div>
+    </div></div>
+
+    <!-- Student Checklist -->
+    <div class="card mb-3">
+      <div class="card-header bg-dark d-flex justify-content-between align-items-center">
+        <span><i class="bi bi-list-check me-2"></i>Student List</span>
+        <span class="badge bg-light text-dark" id="checklistCount">${markedSet.size}/${enrolledCount}</span>
+      </div>
+      <div class="card-body p-0" style="max-height:300px;overflow-y:auto">
+        <table class="table table-hover mb-0 table-sm">
+          <thead><tr><th>#</th><th>No. Matriks</th><th>Name</th><th>Course</th><th>Semester</th><th class="text-center">Status</th></tr></thead>
+          <tbody id="checklistBody">
+            ${buildChecklistRows()}
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="row g-3">
+      <div class="col-lg-7">
+        <div class="card">
+          <div class="card-header bg-dark d-flex align-items-center justify-content-between">
+            <span><i class="bi bi-camera-video me-2"></i>Recognition Camera</span>
+            <div class="d-flex align-items-center">
+              <div class="form-check form-switch me-3 mb-0">
+                <input class="form-check-input" type="checkbox" id="chkLiveness" checked>
+                <label class="form-check-label text-light small" for="chkLiveness">Require Blink</label>
+              </div>
+              <span id="scanIndicator" style="display:none"><span class="scan-pulse"></span><small>Scanning...</small></span>
+            </div>
+          </div>
+          <div class="card-body text-center bg-dark p-2">
+            <div id="videoContainer">
+              <video id="video" width="640" height="480" autoplay muted playsinline></video>
+              <canvas id="overlay" width="640" height="480"></canvas>
+              <div id="confBox" class="confidence-badge" style="display:none">Confidence: <span id="confVal">0</span>%</div>
+            </div>
+          </div>
+          <div class="card-footer text-center">
+            <button id="btnStart" class="btn btn-success"><i class="bi bi-camera-video me-1"></i>Start Camera & Scan</button>
+            <button id="btnSwitchCam" class="btn btn-secondary ms-2" style="display:none"><i class="bi bi-arrow-repeat me-1"></i>Switch Camera</button>
+            <button id="btnStop" class="btn btn-danger ms-2" style="display:none"><i class="bi bi-stop-circle me-1"></i>Stop</button>
+          </div>
+        </div>
+        <div id="modelStatus" class="mt-2 small text-center"><i class="bi bi-hourglass-split text-warning"></i> Loading recognition models...</div>
+      </div>
+
+      <div class="col-lg-5">
+        <div class="card h-100">
+          <div class="card-header bg-success d-flex justify-content-between">
+            <span><i class="bi bi-check-circle me-2"></i>Today Attendance</span>
+            <span class="badge bg-light text-dark" id="attCount">${markedSet.size}</span>
+          </div>
+          <div class="card-body p-2" style="max-height:500px;overflow-y:auto" id="attList">
+            ${existingAtt.map(a => {
+              const d = descriptors.find(dd=>dd.studentId===a.studentId);
+              const fullName = d?h(d.fullName):a.studentId;
+              const photo = d ? studentPhotoMap[(d.studentNo||'').toUpperCase()] : null;
+              const avatarHTML = photo ? `<img src="${h(photo)}" class="rounded-circle" width="36" height="36" style="object-fit:cover">` : `<div class="rounded-circle bg-secondary text-white d-inline-flex align-items-center justify-content-center" style="width:36px;height:36px;font-size:0.9rem;flex-shrink:0">${fullName.charAt(0).toUpperCase()}</div>`;
+              return `<div class="att-card">
+                  <div class="me-2">${avatarHTML}</div>
+                  <div><div class="att-name">${fullName}</div><div class="att-time">${a.timeIn}</div></div>
+                  <div class="att-status">${a.status==='present'?'<span class="badge bg-success">Present</span>':'<span class="badge bg-warning">Late</span>'}</div>
+                </div>`;
+            }).join('') || '<div class="text-center text-muted py-4">No attendance records yet</div>'}
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Confirmation Modal -->
+    <div class="modal fade" id="confirmModal" tabindex="-1" data-bs-backdrop="static">
+      <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+          <div class="modal-header border-0 pb-0">
+            <h5 class="modal-title w-100 text-center text-primary"><i class="bi bi-person-bounding-box me-2"></i>Confirm Attendance</h5>
+          </div>
+          <div class="modal-body text-center pt-3 pb-0">
+            <div id="confirmPhoto" class="mb-3"></div>
+            <h4 id="confirmName" class="mb-1 text-white fw-bold"></h4>
+            <div class="d-flex justify-content-center align-items-center gap-2 mb-3">
+              <code id="confirmNo" class="fs-6"></code>
+              <span id="confirmStatusBadge"></span>
+            </div>
+            <div class="alert alert-dark text-start p-2 mb-3">
+              <label class="small text-muted mb-1 d-block"><i class="bi bi-pencil-square me-1"></i>Remarks (Optional)</label>
+              <input type="text" id="confirmRemarks" class="form-control form-control-sm bg-dark text-white border-secondary" placeholder="e.g. Late due to bus, MC...">
+            </div>
+          </div>
+          <div class="modal-footer border-0 justify-content-center pb-4">
+            <button type="button" class="btn btn-outline-secondary px-4" id="btnCancelConfirm">Cancel</button>
+            <button type="button" class="btn btn-success px-4" id="btnConfirmAttendance"><i class="bi bi-check2-circle me-1"></i>Confirm Save</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Manual Mark Modal -->
+    <div class="modal fade" id="manualModal" tabindex="-1">
+      <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+          <div class="modal-header border-secondary">
+            <h5 class="modal-title"><i class="bi bi-pencil-square me-2"></i>Manual Record</h5>
+            <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+          </div>
+          <div class="modal-body">
+            <input type="hidden" id="manualStudentId">
+            <input type="hidden" id="manualStudentNo">
+            <h5 id="manualStudentName" class="mb-3 text-info"></h5>
+            <div class="mb-3">
+              <label class="form-label text-muted small">STATUS</label>
+              <select id="manualStatus" class="form-select bg-dark text-white border-secondary">
+                <option value="present">Present</option>
+                <option value="late">Late</option>
+                <option value="absent">Absent</option>
+                <option value="excused">Excused (MC/Leave)</option>
+              </select>
+            </div>
+            <div class="mb-0">
+              <label class="form-label text-muted small">REMARKS / NOTES</label>
+              <textarea id="manualRemarks" class="form-control bg-dark text-white border-secondary" rows="2" placeholder="e.g., Clinic, MC, College Sports..."></textarea>
+            </div>
+          </div>
+          <div class="modal-footer border-secondary">
+            <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+            <button type="button" class="btn btn-primary" id="btnSaveManual"><i class="bi bi-save me-1"></i>Save Record</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+  `);
+
+  window.openManualMark = (studentId, studentName, studentNo) => {
+    document.getElementById('manualStudentId').value = studentId;
+    document.getElementById('manualStudentNo').value = studentNo;
+    document.getElementById('manualStudentName').textContent = studentName;
+    document.getElementById('manualRemarks').value = '';
+    document.getElementById('manualStatus').value = 'absent';
+    const mkt = bootstrap.Modal.getOrCreateInstance(document.getElementById('manualModal'));
+    mkt.show();
+  };
+
+  document.getElementById('btnSaveManual').addEventListener('click', async () => {
+    const studentId = document.getElementById('manualStudentId').value;
+    const studentNo = document.getElementById('manualStudentNo').value;
+    const studentName = document.getElementById('manualStudentName').textContent;
+    const status = document.getElementById('manualStatus').value;
+    const remarks = document.getElementById('manualRemarks').value.trim();
+    
+    const btn = document.getElementById('btnSaveManual');
+    const originalText = btn.innerHTML;
+    btn.disabled = true;
+    btn.innerHTML = '<span class="spinner-border spinner-border-sm me-2"></span>Saving...';
+
+    const result = await markAttendance({
+      studentId,
+      scheduleId,
+      attendanceDate: todayStr(),
+      timeIn: timeStr(),
+      status,
+      remarks: remarks || null
+    });
+
+    if (result.success || result.duplicate) {
+      if (result.success) {
+        markedSet.add(studentId);
+        const photo = studentPhotoMap[studentNo.toUpperCase()];
+        const avatarHTML = photo ? `<img src="${h(photo)}" class="rounded-circle shadow-sm" width="36" height="36" style="object-fit:cover">` : `<div class="rounded-circle bg-secondary text-white d-inline-flex align-items-center justify-content-center shadow-sm" style="width:36px;height:36px;font-size:0.9rem;flex-shrink:0">${studentName.charAt(0).toUpperCase()}</div>`;
+        addAttendanceCard(avatarHTML, studentName, timeStr(), status);
+        updateChecklistStatus(studentId);
+      }
+      setStatus('success', '✓ ' + studentName + ' marked manually');
+      showToast('✓ ' + studentName + ' manually updated!');
+    } else {
+      showToast('Error: ' + result.message);
+    }
+    
+    btn.disabled = false;
+    btn.innerHTML = originalText;
+    bootstrap.Modal.getInstance(document.getElementById('manualModal')).hide();
+  });
+
+  // ---- Face Recognition Logic ----
+  const MODEL_URL = '/models';
+  let modelsLoaded = false;
+  let scanning = false;
+  let stream = null;
+  let useFrontCamera = true;
+  let isConfirming = false;
+  let pendingMatch = null;
+  const confirmModalObj = new bootstrap.Modal(document.getElementById('confirmModal'));
+
+  document.getElementById('btnCancelConfirm').addEventListener('click', () => {
+    confirmModalObj.hide();
+    pendingMatch = null;
+    isConfirming = false;
+  });
+
+  document.getElementById('btnConfirmAttendance').addEventListener('click', async () => {
+    if (!pendingMatch) return;
+    const match = pendingMatch;
+    const status = determineStatus();
+    const remarks = document.getElementById('confirmRemarks').value.trim();
+    
+    const btn = document.getElementById('btnConfirmAttendance');
+    const originalText = btn.innerHTML;
+    btn.disabled = true;
+    btn.innerHTML = '<span class="spinner-border spinner-border-sm me-2"></span>Saving...';
+
+    const result = await markAttendance({
+      studentId: match.studentId,
+      scheduleId: scheduleId,
+      attendanceDate: todayStr(),
+      timeIn: timeStr(),
+      status: status,
+      remarks: remarks || null
+    });
+
+    if (result.success || result.duplicate) {
+      if (result.success) {
+        markedSet.add(match.studentId);
+        const photo = studentPhotoMap[(match.studentNo||'').toUpperCase()];
+        const avatarHTML = photo ? `<img src="${h(photo)}" class="rounded-circle shadow-sm" width="36" height="36" style="object-fit:cover">` : `<div class="rounded-circle bg-secondary text-white d-inline-flex align-items-center justify-content-center shadow-sm" style="width:36px;height:36px;font-size:0.9rem;flex-shrink:0">${match.fullName.charAt(0).toUpperCase()}</div>`;
+
+        addAttendanceCard(avatarHTML, match.fullName, timeStr(), status);
+        updateChecklistStatus(match.studentId);
+      }
+      setStatus('success', '✓ ' + match.fullName + ' — ' + (status === 'present' ? 'Present' : 'Late'));
+      showToast('✓ ' + match.fullName + ' successfully attended!');
+    }
+    
+    btn.disabled = false;
+    btn.innerHTML = originalText;
+    confirmModalObj.hide();
+    pendingMatch = null;
+    
+    // Resume scanning after a short delay
+    setTimeout(() => { isConfirming = false; }, 1000);
+  });
+
+  async function loadModels() {
+    const el = document.getElementById('modelStatus');
+    try {
+      try {
+        await faceapi.tf.setBackend('webgl');
+        await faceapi.tf.ready();
+      } catch (err) {
+        console.warn('WebGL backend not supported, falling back to CPU', err);
+        await faceapi.tf.setBackend('cpu');
+        await faceapi.tf.ready();
+      }
+      
+      console.log('Using TFJS backend:', faceapi.tf.getBackend());
+      
+      await faceapi.nets.ssdMobilenetv1.loadFromUri(MODEL_URL);
+      await faceapi.nets.faceLandmark68Net.loadFromUri(MODEL_URL);
+      await faceapi.nets.faceRecognitionNet.loadFromUri(MODEL_URL);
+      modelsLoaded = true;
+      el.innerHTML = '<i class="bi bi-check-circle-fill text-success"></i> Recognition models loaded successfully!';
+    } catch(e) {
+      el.innerHTML = '<i class="bi bi-x-circle-fill text-danger"></i> Failed to load model: ' + e.message;
+      console.error(e);
+    }
+  }
+
+  function findMatch(queryDescriptor) {
+    let bestMatch = null;
+    let bestDist = Infinity;
+    for (const ld of labeledDescriptors) {
+      const dist = faceapi.euclideanDistance(queryDescriptor, ld.descriptor);
+      if (dist < bestDist) {
+        bestDist = dist;
+        bestMatch = ld;
+      }
+    }
+    if (bestDist < THRESHOLD && bestMatch) {
+      return { ...bestMatch, distance: bestDist };
+    }
+    return null;
+  }
+
+  function getEAR(eye) {
+    const v1 = Math.hypot(eye[1].x - eye[5].x, eye[1].y - eye[5].y);
+    const v2 = Math.hypot(eye[2].x - eye[4].x, eye[2].y - eye[4].y);
+    const h = Math.hypot(eye[0].x - eye[3].x, eye[0].y - eye[3].y);
+    return (v1 + v2) / (2.0 * h);
+  }
+
+  const livenessMap = new Map();
+
+  function determineStatus() {
+    const now = new Date();
+    const today = now.toISOString().split('T')[0];
+    const start = new Date(today + 'T' + schedule.startTime);
+    const grace = new Date(start.getTime() + GRACE_MINUTES * 60000);
+    return now <= grace ? 'present' : 'late';
+  }
+
+  // Update checklist status for a student
+  function updateChecklistStatus(studentId) {
+    const row = document.getElementById('cl_' + studentId);
+    if (row) {
+      const cell = row.querySelector('.cl-status');
+      if (cell) cell.innerHTML = '<span class="checklist-present"><i class="bi bi-check-circle-fill"></i> Present</span>';
+    }
+    const counter = document.getElementById('checklistCount');
+    if (counter) counter.textContent = markedSet.size + '/' + enrolledCount;
+  }
+
+  document.getElementById('btnStart').addEventListener('click', async () => {
+    if (!modelsLoaded) { alert('Please wait for recognition models to load.'); return; }
+    if (!labeledDescriptors.length) { alert('No registered faces for this session. Please register faces via admin.'); return; }
+    startCamera();
+  });
+
+  document.getElementById('btnSwitchCam').addEventListener('click', () => {
+    useFrontCamera = !useFrontCamera;
+    if (stream) { stream.getTracks().forEach(t => t.stop()); stream = null; }
+    startCamera();
+  });
+
+  async function startCamera() {
+    try {
+      const constraints = {
+        video: {
+          facingMode: useFrontCamera ? "user" : "environment",
+          width: { ideal: 640 },
+          height: { ideal: 480 }
+        }
+      };
+      stream = await navigator.mediaDevices.getUserMedia(constraints);
+      const video = document.getElementById('video');
+      video.srcObject = stream;
+      await new Promise(resolve => video.onloadedmetadata = () => { resolve(); });
+      await video.play();
+
+      // Ensure canvas matches video size once playing
+      const overlay = document.getElementById('overlay');
+      overlay.width = video.videoWidth;
+      overlay.height = video.videoHeight;
+      video.width = video.videoWidth;
+      video.height = video.videoHeight;
+
+      if (!scanning) {
+        scanning = true;
+        document.getElementById('btnStart').style.display = 'none';
+        document.getElementById('btnStop').style.display = '';
+        document.getElementById('btnSwitchCam').style.display = '';
+        document.getElementById('scanIndicator').style.display = '';
+        setStatus('success', 'Camera active. Scanning faces...');
+        startScanLoop();
+      }
+    } catch(e) {
+      setStatus('danger', 'Failed to access camera: ' + e.message);
+    }
+  }
+
+  document.getElementById('btnStop').addEventListener('click', () => {
+    scanning = false;
+    if (stream) { stream.getTracks().forEach(t => t.stop()); stream = null; }
+    document.getElementById('btnStart').style.display = '';
+    document.getElementById('btnStop').style.display = 'none';
+    document.getElementById('btnSwitchCam').style.display = 'none';
+    document.getElementById('scanIndicator').style.display = 'none';
+    setStatus('info', 'Scanning stopped.');
+  });
+
+  async function startScanLoop() {
+    const video = document.getElementById('video');
+    const overlay = document.getElementById('overlay');
+    const dims = faceapi.matchDimensions(overlay, video, true);
+
+    async function detect() {
+      if (!scanning || isConfirming) {
+        if (scanning) setTimeout(detect, 500);
+        return;
+      }
+      try {
+        const results = await faceapi.detectAllFaces(video, new faceapi.SsdMobilenetv1Options({ minConfidence: 0.5 }))
+          .withFaceLandmarks().withFaceDescriptors();
+
+        const resized = faceapi.resizeResults(results, dims);
+        const ctx = overlay.getContext('2d');
+        ctx.clearRect(0, 0, overlay.width, overlay.height);
+
+        for (const r of resized) {
+          const match = findMatch(r.descriptor);
+          const box = r.detection.box;
+
+          if (match && !markedSet.has(match.studentId)) {
+            const score = Math.round((1 - match.distance) * 100);
+            let liveness = livenessMap.get(match.studentId) || { minEar: 1.0, maxEar: 0.0, alive: false };
+            const requireBlink = document.getElementById('chkLiveness').checked;
+
+            if (requireBlink && !liveness.alive) {
+              const landmarks = r.landmarks.positions;
+              const leftEye = landmarks.slice(36, 42);
+              const rightEye = landmarks.slice(42, 48);
+              const ear = (getEAR(leftEye) + getEAR(rightEye)) / 2.0;
+
+              if (ear < liveness.minEar) liveness.minEar = ear;
+              if (ear > liveness.maxEar) liveness.maxEar = ear;
+              
+              if (liveness.maxEar > 0.26 && liveness.minEar < 0.22) {
+                liveness.alive = true;
+              }
+              livenessMap.set(match.studentId, liveness);
+            }
+
+            if (requireBlink && !liveness.alive) {
+              ctx.strokeStyle = '#ffb020';
+              ctx.lineWidth = 3;
+              ctx.strokeRect(box.x, box.y, box.width, box.height);
+              ctx.fillStyle = 'rgba(255, 176, 32, 0.9)';
+              ctx.font = 'bold 13px DM Sans';
+              ctx.fillText(match.fullName + ' — BLINK TO VERIFY', box.x, box.y - 8);
+
+              const cb = document.getElementById('confBox');
+              const cv = document.getElementById('confVal');
+              cb.style.display = 'block';
+              cv.textContent = score;
+            } else {
+              ctx.strokeStyle = '#00ff88';
+              ctx.lineWidth = 3;
+              ctx.strokeRect(box.x, box.y, box.width, box.height);
+              ctx.fillStyle = 'rgba(0, 255, 136, 0.85)';
+              ctx.font = 'bold 14px DM Sans';
+              ctx.fillText(match.fullName + ' (' + score + '%)', box.x, box.y - 8);
+
+            const cb = document.getElementById('confBox');
+            const cv = document.getElementById('confVal');
+            cb.style.display = 'block';
+            cv.textContent = score;
+
+            // Pause Scanner and Show Modal
+            isConfirming = true;
+            pendingMatch = match;
+            
+            const status = determineStatus();
+            const photo = studentPhotoMap[(match.studentNo||'').toUpperCase()];
+            const avatarHTML = photo ? `<img src="${h(photo)}" class="rounded-circle shadow" width="80" height="80" style="object-fit:cover; border:3px solid var(--cyan)">` : `<div class="rounded-circle bg-secondary text-white d-inline-flex align-items-center justify-content-center shadow" style="width:80px;height:80px;font-size:2rem;flex-shrink:0; border:3px solid var(--cyan)">${match.fullName.charAt(0).toUpperCase()}</div>`;
+            
+            document.getElementById('confirmPhoto').innerHTML = avatarHTML;
+            document.getElementById('confirmName').textContent = match.fullName;
+            document.getElementById('confirmNo').textContent = match.studentNo;
+            document.getElementById('confirmStatusBadge').innerHTML = status === 'present' ? '<span class="badge bg-success">Present</span>' : '<span class="badge bg-warning">Late</span>';
+            document.getElementById('confirmRemarks').value = '';
+            
+            confirmModalObj.show();
+          }
+          } else if (match && markedSet.has(match.studentId)) {
+            ctx.strokeStyle = '#00aaff';
+            ctx.lineWidth = 2;
+            ctx.strokeRect(box.x, box.y, box.width, box.height);
+            ctx.fillStyle = 'rgba(0, 170, 255, 0.85)';
+            ctx.font = '13px DM Sans';
+            const score = Math.round((1 - match.distance) * 100);
+            ctx.fillText('✓ ' + match.fullName + ' (' + score + '%)', box.x, box.y - 6);
+            
+            const cb = document.getElementById('confBox');
+            const cv = document.getElementById('confVal');
+            cb.style.display = 'block';
+            cv.textContent = score;
+          } else {
+            ctx.strokeStyle = '#ff4d6a';
+            ctx.lineWidth = 2;
+            ctx.strokeRect(box.x, box.y, box.width, box.height);
+            ctx.fillStyle = 'rgba(255, 77, 106, 0.85)';
+            ctx.font = '13px DM Sans';
+            ctx.fillText('Unknown', box.x, box.y - 6);
+          }
+        }
+      } catch(e) { console.error('Detection error:', e); }
+      if (scanning) setTimeout(detect, 500);
+    }
+    detect();
+  }
+
+  function addAttendanceCard(avatarHTML, name, time, status) {
+    const list = document.getElementById('attList');
+    const placeholder = list.querySelector('.text-muted');
+    if (placeholder) placeholder.remove();
+
+    const div = document.createElement('div');
+    div.className = 'att-card';
+    div.innerHTML = `<div class="me-2">${avatarHTML}</div>
+      <div><div class="att-name">${h(name)}</div><div class="att-time">${time}</div></div>
+      <div class="att-status">${status==='present'?'<span class="badge bg-success">Present</span>':'<span class="badge bg-warning">Late</span>'}</div>`;
+    list.prepend(div);
+
+    const counter = document.getElementById('attCount');
+    counter.textContent = markedSet.size;
+  }
+
+  function setStatus(type, msg) {
+    const box = document.getElementById('statusBox');
+    const icons = {success:'check-circle-fill',info:'info-circle',warning:'exclamation-triangle',danger:'x-circle-fill'};
+    box.className = 'alert alert-' + type + ' mb-0';
+    box.innerHTML = '<i class="bi bi-' + (icons[type]||'info-circle') + '"></i> ' + msg;
+  }
+
+  function showToast(msg) {
+    const t = document.getElementById('attToast');
+    const m = document.getElementById('toastMsg');
+    m.textContent = msg;
+    const toast = new bootstrap.Toast(t);
+    toast.show();
+  }
+
+  const ob = document.getElementById('offlineBadge');
+  window.addEventListener('offline', () => ob.style.display = 'inline-block');
+  window.addEventListener('online', () => ob.style.display = 'none');
+  if (!navigator.onLine) ob.style.display = 'inline-block';
+
+  loadModels();
+});
+</script>
+
+<div class="toast-container position-fixed bottom-0 end-0 p-3">
+  <div id="attToast" class="toast align-items-center text-white bg-success border-0" role="alert" aria-live="assertive" aria-atomic="true">
+    <div class="d-flex">
+      <div class="toast-body" id="toastMsg">
+        Attendance successfully recorded!
+      </div>
+      <button type="button" class="btn-close btn-close-white me-2 m-auto" data-bs-dismiss="toast" aria-label="Close"></button>
+    </div>
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
+
+<script>
+  if ('serviceWorker' in navigator) { window.addEventListener('load', () => { navigator.serviceWorker.register('/sw.js').catch(() => {}); }); }
+</script>
+</body></html>
